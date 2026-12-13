@@ -1,0 +1,10 @@
+bin/
+data/
+logs/
+.DS_Store
+web/node_modules/
+web/.next/
+web/out/
+.env
+web/tsconfig.tsbuildinfo
+web/.env*

@@ -1,0 +1,132 @@
+services:
+  # Server #6: PostgreSQL Database (URLs, file structure, RBAC permissions, versions, schedules, logs)
+  postgres:
+    image: postgres:16-alpine
+    container_name: filesync-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_BIND:-127.0.0.1:5432}:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=${POSTGRES_DB:-filesync_db}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-filesync_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Server #2: Main Storage
+  storage-main:
+    build:
+      context: .
+      target: storage-node
+    container_name: filesync-storage-main
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    environment:
+      - NODE_ID=main
+      - NODE_NAME=Main Storage Server (#2)
+      - NODE_ROLE=main
+      - PORT=8002
+      - DATA_DIR=/data/main
+      - PUBLIC_URL=${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}:8002
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN:-cs495-internal-node-token}
+    volumes:
+      - storage-main-data:/data/main
+
+  # Server #3: Standby Storage (Backup #1)
+  storage-standby:
+    build:
+      context: .
+      target: storage-node
+    container_name: filesync-storage-standby
+    restart: unless-stopped
+    ports:
+      - "8003:8003"
+    environment:
+      - NODE_ID=standby
+      - NODE_NAME=Standby Storage Server (#3)
+      - NODE_ROLE=standby
+      - PORT=8003
+      - DATA_DIR=/data/standby
+      - PUBLIC_URL=${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}:8003
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN:-cs495-internal-node-token}
+    volumes:
+      - storage-standby-data:/data/standby
+
+  # Server #4: Archived Storage (Backup #2 with Versioning)
+  storage-archived:
+    build:
+      context: .
+      target: storage-node
+    container_name: filesync-storage-archived
+    restart: unless-stopped
+    ports:
+      - "8004:8004"
+    environment:
+      - NODE_ID=archived
+      - NODE_NAME=Archived Storage Server (#4)
+      - NODE_ROLE=archived
+      - PORT=8004
+      - DATA_DIR=/data/archived
+      - PUBLIC_URL=${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}:8004
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN:-cs495-internal-node-token}
+    volumes:
+      - storage-archived-data:/data/archived
+
+  # Server #5: Central Distributed Service (Golang Orchestrator & Cron Scheduler)
+  central-service:
+    build:
+      context: .
+      target: central-service
+    container_name: filesync-central-service
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-filesync_db}?sslmode=disable
+      - AUTH_SECRET=${AUTH_SECRET:-cs495-mission2-secret}
+      - MAIN_INTERNAL_URL=http://storage-main:8002
+      - MAIN_PUBLIC_URL=${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}:8002
+      - STANDBY_INTERNAL_URL=http://storage-standby:8003
+      - STANDBY_PUBLIC_URL=${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}:8003
+      - ARCHIVED_INTERNAL_URL=http://storage-archived:8004
+      - ARCHIVED_PUBLIC_URL=${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}:8004
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN:-cs495-internal-node-token}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage-main:
+        condition: service_started
+      storage-standby:
+        condition: service_started
+      storage-archived:
+        condition: service_started
+
+  # Server #1: Web-App GUI
+  webapp:
+    build:
+      context: .
+      target: webapp
+    container_name: filesync-webapp
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+      - CENTRAL_API_URL=${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}:8080
+      - NEXT_PUBLIC_CENTRAL_API_URL=${PUBLIC_SCHEME:-http}://${PUBLIC_HOST:-localhost}:8080
+    depends_on:
+      - central-service
+
+volumes:
+  pg-data:
+  storage-main-data:
+  storage-standby-data:
+  storage-archived-data:
