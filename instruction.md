@@ -32,6 +32,18 @@ User ──▶ [Server #1: Web-App GUI (:3000)]
 
 ---
 
+## Docker vs. Native (`systemd`) on DigitalOcean
+
+Choose the deployment mode that fits your droplet plan:
+
+| Setup | Recommendation | Why |
+|---|---|---|
+| **6 small droplets (1 vCPU / 1 GB RAM each)** | **Native (`systemd` + static binaries)** | Zero Docker daemon RAM/CPU overhead, fast `scp` binary uploads or `git pull`, direct inspection of `/var/lib/filesync/*` and `journalctl` logs. |
+| **1 single droplet (2 GB+ RAM)** | **Docker (`docker compose`)** | One `docker compose up -d --build` command runs all 6 services cleanly isolated on one machine (Step 8). |
+| **6 larger droplets (2 GB+ RAM each)** | **Docker (`git pull` + `docker build --target`)** | Reproducible container builds on every droplet without installing Go or Node toolchains directly on the host (Step 8). |
+
+---
+
 ## Prerequisites & Environment Variables
 
 ### 1. Local Machine Prerequisites
@@ -66,6 +78,7 @@ export SERVER6_IP="<SERVER6_POSTGRES_IP>"
 
 export DB_PASSWORD="<STRONG_POSTGRES_PASSWORD>"
 export AUTH_SECRET="<RANDOM_HMAC_SECRET>"
+export INTERNAL_TOKEN="<RANDOM_INTERNAL_NODE_TOKEN>"
 ```
 
 Verify SSH access to all 6 droplets before deploying:
@@ -154,9 +167,10 @@ Each storage server runs the `storage-node` binary as a `systemd` service (`file
 ```bash
 scp bin/linux/storage-node root@"$SERVER2_IP":/usr/local/bin/storage-node
 
-ssh root@"$SERVER2_IP" bash -s -- "$SERVER2_IP" <<'EOF'
+ssh root@"$SERVER2_IP" bash -s -- "$SERVER2_IP" "$INTERNAL_TOKEN" <<'EOF'
 set -euo pipefail
 SERVER2_IP="$1"
+INTERNAL_TOKEN="$2"
 
 chmod +x /usr/local/bin/storage-node
 mkdir -p /var/lib/filesync/main
@@ -176,6 +190,7 @@ Environment="NODE_ROLE=main"
 Environment="PORT=8002"
 Environment="DATA_DIR=/var/lib/filesync/main"
 Environment="PUBLIC_URL=http://${SERVER2_IP}:8002"
+Environment="INTERNAL_TOKEN=${INTERNAL_TOKEN}"
 ExecStart=/usr/local/bin/storage-node
 Restart=always
 RestartSec=3
@@ -201,9 +216,10 @@ EOF
 ```bash
 scp bin/linux/storage-node root@"$SERVER3_IP":/usr/local/bin/storage-node
 
-ssh root@"$SERVER3_IP" bash -s -- "$SERVER3_IP" <<'EOF'
+ssh root@"$SERVER3_IP" bash -s -- "$SERVER3_IP" "$INTERNAL_TOKEN" <<'EOF'
 set -euo pipefail
 SERVER3_IP="$1"
+INTERNAL_TOKEN="$2"
 
 chmod +x /usr/local/bin/storage-node
 mkdir -p /var/lib/filesync/standby
@@ -223,6 +239,7 @@ Environment="NODE_ROLE=standby"
 Environment="PORT=8003"
 Environment="DATA_DIR=/var/lib/filesync/standby"
 Environment="PUBLIC_URL=http://${SERVER3_IP}:8003"
+Environment="INTERNAL_TOKEN=${INTERNAL_TOKEN}"
 ExecStart=/usr/local/bin/storage-node
 Restart=always
 RestartSec=3
@@ -248,9 +265,10 @@ EOF
 ```bash
 scp bin/linux/storage-node root@"$SERVER4_IP":/usr/local/bin/storage-node
 
-ssh root@"$SERVER4_IP" bash -s -- "$SERVER4_IP" <<'EOF'
+ssh root@"$SERVER4_IP" bash -s -- "$SERVER4_IP" "$INTERNAL_TOKEN" <<'EOF'
 set -euo pipefail
 SERVER4_IP="$1"
+INTERNAL_TOKEN="$2"
 
 chmod +x /usr/local/bin/storage-node
 mkdir -p /var/lib/filesync/archived
@@ -270,6 +288,7 @@ Environment="NODE_ROLE=archived"
 Environment="PORT=8004"
 Environment="DATA_DIR=/var/lib/filesync/archived"
 Environment="PUBLIC_URL=http://${SERVER4_IP}:8004"
+Environment="INTERNAL_TOKEN=${INTERNAL_TOKEN}"
 ExecStart=/usr/local/bin/storage-node
 Restart=always
 RestartSec=3
@@ -290,6 +309,8 @@ curl -fsS http://127.0.0.1:8004/health
 EOF
 ```
 
+> **Security Tip:** Since browser downloads proxy through Server #5 (`/api/files/{id}/download`), you can tighten storage node firewalls on Servers #2, #3, and #4 using `ufw allow from "${SERVER5_IP}" to any port 8002 proto tcp` (and `8003`/`8004`) so only Server #5 can reach the storage nodes directly.
+
 ---
 
 ## Step 4 — Deploy Server #5 (Central Distributed Service — `:8080`)
@@ -303,7 +324,7 @@ On startup, `central-service` automatically:
 scp bin/linux/central-service root@"$SERVER5_IP":/usr/local/bin/central-service
 
 ssh root@"$SERVER5_IP" bash -s -- \
-  "$SERVER2_IP" "$SERVER3_IP" "$SERVER4_IP" "$SERVER6_IP" "$DB_PASSWORD" "$AUTH_SECRET" <<'EOF'
+  "$SERVER2_IP" "$SERVER3_IP" "$SERVER4_IP" "$SERVER6_IP" "$DB_PASSWORD" "$AUTH_SECRET" "$INTERNAL_TOKEN" <<'EOF'
 set -euo pipefail
 SERVER2_IP="$1"
 SERVER3_IP="$2"
@@ -311,6 +332,7 @@ SERVER4_IP="$3"
 SERVER6_IP="$4"
 DB_PASSWORD="$5"
 AUTH_SECRET="$6"
+INTERNAL_TOKEN="$7"
 
 chmod +x /usr/local/bin/central-service
 
@@ -326,6 +348,7 @@ User=root
 Environment="PORT=8080"
 Environment="DATABASE_URL=postgres://postgres:${DB_PASSWORD}@${SERVER6_IP}:5432/filesync_db?sslmode=disable"
 Environment="AUTH_SECRET=${AUTH_SECRET}"
+Environment="INTERNAL_TOKEN=${INTERNAL_TOKEN}"
 Environment="MAIN_INTERNAL_URL=http://${SERVER2_IP}:8002"
 Environment="MAIN_PUBLIC_URL=http://${SERVER2_IP}:8002"
 Environment="STANDBY_INTERNAL_URL=http://${SERVER3_IP}:8003"
@@ -359,8 +382,17 @@ EOF
 
 The Next.js frontend uses `output: "standalone"` and dynamically resolves the Central API URL at runtime via `/api/config` (`CENTRAL_API_URL` / `NEXT_PUBLIC_CENTRAL_API_URL`).
 
-### 5.1 Sync `web/` Source to Server #1
+### 5.1 Pull or Sync `web/` Source to Server #1
 
+Choose **one** method:
+
+**Option A — `git clone` / `git pull` from GitHub (recommended):**
+```bash
+ssh root@"$SERVER1_IP" "mkdir -p /opt && cd /opt && if [ -d syncdrive/.git ]; then cd syncdrive && git pull; else git clone <YOUR_GITHUB_REPO_URL> syncdrive; fi"
+```
+*(If cloning a full repo into `/opt/syncdrive`, set `cd /opt/syncdrive/web` and `WorkingDirectory=/opt/syncdrive/web/.next/standalone` in Step 5.2, or symlink `/opt/filesync-web -> /opt/syncdrive/web` via `ln -sfn /opt/syncdrive/web /opt/filesync-web`.)*
+
+**Option B — `rsync` directly from your Mac (no GitHub needed on the droplet):**
 ```bash
 rsync -avz --delete \
   --exclude 'node_modules' \
@@ -455,20 +487,33 @@ echo "=== #4 Archived Storage ===" && curl -fsS "http://${SERVER4_IP}:8004/healt
 echo "=== #6 PostgreSQL DB ==="    && ssh root@"$SERVER6_IP" "pg_isready -h localhost -p 5432 -d filesync_db"
 ```
 
-### 6.2 Open the Web-App & Seeded Accounts
+### 6.2 Open the Web-App & Verify RBAC Roles
 
 Open **`http://<SERVER1_IP>:3000`** in your browser.
 
-| Username | Password | Role | Department | Access Scope |
+| Username | Password | Role | Department | UI & API Scope |
 |---|---|---|---|---|
-| `admin` | `admin123` | `admin` | `Engineering` | Full admin: folders, RBAC permissions, users, upload/create/delete, manual sync, cron schedules |
-| `alice` | `alice123` | `user` | `Engineering` | Read/write access to folders assigned to `Engineering` or `alice` |
-| `bob` | `bob123` | `user` | `Finance` | Read/write access to folders assigned to `Finance` or `bob` |
+| `admin` | `admin123` | `admin` | `Engineering` | Full system access: `Recents`, `Shared` (Permissions & Users), `Sync Center`, `My Drive`, `Archives & Trash`, `Storage`, `Servers`, global `Sync`, folder creation, cron schedules |
+| `alice` | `alice123` | `user` | `Engineering` | Restricted workspace: `Recents`, `Shared`, `My Drive`, and scoped `Archives & Trash` for folders assigned to `Engineering` or `alice`; `Sync Center`, `Storage`, `Servers`, and global `Sync` are hidden and return `403` on API calls |
+| `bob` | `bob123` | `user` | `Finance` | Restricted workspace: only folders/files assigned to `Finance` or `bob` (cannot see `Engineering` files or any admin infrastructure endpoints) |
+
+Verify strict RBAC enforcement against Server #5 from your local machine:
+```bash
+BOB_TOK=$(curl -fsS -X POST "http://${SERVER5_IP}:8080/api/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"bob","password":"bob123"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+
+for ep in "/api/nodes/trees" "/api/logs" "/api/schedules" "/api/departments"; do
+  echo -n "GET $ep as bob -> HTTP "
+  curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer ${BOB_TOK}" "http://${SERVER5_IP}:8080${ep}"
+done
+# All four should return 403
+```
 
 ### 6.3 Verify Test Cases #1–#4 Across the 6 Droplets
 
 1. **Test Case #1 — Create `"Private folder"` (RBAC + Multi-Node Folder Creation):**
-   - Sign in as `admin`, click **+ New Folder**, enter `Private folder`, assign department `Engineering`, and create.
+   - Sign in as `admin`, click **New folder** (top toolbar), enter `Private folder`, assign department `Engineering`, and create.
    - Verify `alice` can see `Private folder` while `bob` cannot.
    - Verify the physical folder exists on Servers #2, #3, and #4:
      ```bash
@@ -476,24 +521,25 @@ Open **`http://<SERVER1_IP>:3000`** in your browser.
      ssh root@"$SERVER3_IP" "ls -la /var/lib/filesync/standby"
      ssh root@"$SERVER4_IP" "ls -la /var/lib/filesync/archived"
      ```
-2. **Test Case #2 — Upload / Create Files + Versioning:**
-   - Open `Private folder` and upload or create a file (re-uploading the same filename creates `v2`, `v3`, etc.).
-   - Verify the active file on Main/Standby and immutable snapshots in `.versions/` on Archived:
+2. **Test Case #2 — Upload / Create Files + Manual Sync Versioning:**
+   - Open `Private folder` and upload or create a file. Uploads initially write to **Server #2 (`Main`)** only (`Pending sync` until synced).
+   - As `admin`, click **Sync** in the top bar (or inside **Sync Center**) to replicate across **Server #3 (`Standby`)** and **Server #4 (`Archived`)** and create version `v1` in `.versions/`. Re-uploading the same filename and syncing increments to `v2`, `v3`, etc.
+   - Verify active files and `.versions/` snapshots across droplets:
      ```bash
      ssh root@"$SERVER2_IP" "find /var/lib/filesync/main -maxdepth 3"
      ssh root@"$SERVER3_IP" "find /var/lib/filesync/standby -maxdepth 3"
      ssh root@"$SERVER4_IP" "find /var/lib/filesync/archived -maxdepth 4"
      ```
 3. **Test Case #3 — Delete File (Removed from Main & Standby, Preserved on Archived):**
-   - Delete a file in the Web-App.
-   - Confirm it is removed from `/var/lib/filesync/main` and `/var/lib/filesync/standby`, while `/var/lib/filesync/archived` retains the archived copy and `.versions/` history (and can be restored from the **Archives** view).
+   - Delete a file in the Web-App (or move to Trash).
+   - Confirm it is removed from `/var/lib/filesync/main` and `/var/lib/filesync/standby`, while `/var/lib/filesync/archived` retains the archived copy and `.versions/` history (restorable from **Archives & Trash** -> **Trash**).
 4. **Test Case #4 — Click `"Sync"` (One-Direction Full Sync):**
-   - Click **Sync** in the top bar (or **Cluster** tab) to trigger `full_sync` from Server #2 (`Main`) → Server #3 (`Standby`) and Server #4 (`Archived`).
+   - As `admin`, click **Sync** in the top bar (or **Sync Center** tab) to trigger `full_sync` from Server #2 (`Main`) → Server #3 (`Standby`) and Server #4 (`Archived`).
    - Verify active trees match across all 3 storage nodes (`GET /storage/tree`):
      ```bash
-     curl -fsS "http://${SERVER2_IP}:8002/storage/tree"
-     curl -fsS "http://${SERVER3_IP}:8003/storage/tree"
-     curl -fsS "http://${SERVER4_IP}:8004/storage/tree"
+     curl -fsS -H "X-Internal-Token: ${INTERNAL_TOKEN}" "http://${SERVER2_IP}:8002/storage/tree"
+     curl -fsS -H "X-Internal-Token: ${INTERNAL_TOKEN}" "http://${SERVER3_IP}:8003/storage/tree"
+     curl -fsS -H "X-Internal-Token: ${INTERNAL_TOKEN}" "http://${SERVER4_IP}:8004/storage/tree"
      ```
 
 ---
@@ -514,17 +560,41 @@ ssh root@"$SERVER5_IP" "systemctl restart filesync-central.service"
 
 ### Redeploying Code Changes
 
-- **Go services (`central-service` or `storage-node`):**
-  1. Run `make build-linux` locally.
-  2. Stop the target `systemd` service, `scp` the new binary over `/usr/local/bin/...`, and `systemctl start ...`:
-     ```bash
-     ssh root@"$SERVER5_IP" "systemctl stop filesync-central.service"
-     scp bin/linux/central-service root@"$SERVER5_IP":/usr/local/bin/central-service
-     ssh root@"$SERVER5_IP" "systemctl start filesync-central.service"
-     ```
-- **Web-App (`web/`):**
-  1. Run the `rsync` command from Step 5.1.
-  2. Re-run `npm ci`, `npm run build`, copy `public` and `.next/static` into `.next/standalone/`, and `systemctl restart filesync-webapp.service`.
+- **Option A — `git pull` on droplets (if deploying from GitHub):**
+  - **On Server #5 (`central-service`) / Servers #2–#4 (`storage-node`)** with Go installed, or build locally and `scp` as in Option B.
+  - **On Server #1 (`web/`)**: `ssh root@"$SERVER1_IP" "cd /opt/syncdrive && git pull && cd web && npm ci && npm run build && cp -R public .next/standalone/public && mkdir -p .next/standalone/.next && cp -R .next/static .next/standalone/.next/static && systemctl restart filesync-webapp.service"`.
+- **Option B — Cross-compile locally + `scp`/`rsync`:**
+  - **Go services (`central-service` or `storage-node`):**
+    1. Run `make build-linux` locally.
+    2. Stop the target `systemd` service, `scp` the new binary over `/usr/local/bin/...`, and `systemctl start ...`:
+       ```bash
+       ssh root@"$SERVER5_IP" "systemctl stop filesync-central.service"
+       scp bin/linux/central-service root@"$SERVER5_IP":/usr/local/bin/central-service
+       ssh root@"$SERVER5_IP" "systemctl start filesync-central.service"
+       ```
+  - **Web-App (`web/`):**
+    1. Run the `rsync` command from Step 5.1.
+    2. Re-run `npm ci`, `npm run build`, copy `public` and `.next/static` into `.next/standalone/`, and `systemctl restart filesync-webapp.service`.
+
+---
+
+## Step 8 — Alternative: Docker Deployment (Single Droplet or 2 GB+ Droplets)
+
+If you use Docker (`curl -fsSL https://get.docker.com | sh`) instead of native `systemd`:
+
+1. **All-in-One on 1 Droplet (2 GB+ RAM):**
+   ```bash
+   git clone <YOUR_GITHUB_REPO_URL> /opt/syncdrive && cd /opt/syncdrive
+   cp .env.example .env
+   # Edit .env: set PUBLIC_HOST=<DROPLET_PUBLIC_IP> and strong POSTGRES_PASSWORD / AUTH_SECRET / INTERNAL_TOKEN
+   docker compose up -d --build
+   ```
+2. **Distributed Across 6 Droplets (2 GB+ RAM each, `git pull` updates):**
+   Clone `/opt/syncdrive` on Droplets #1–#5 (Droplet #6 uses `postgres:16-alpine` directly), then build and run the matching `Dockerfile` target:
+   - `#2`, `#3`, `#4`: `git pull && docker build --target storage-node -t syncdrive-storage .` (run with `NODE_ID`, `NODE_ROLE`, `PORT`, `DATA_DIR`, `PUBLIC_URL`, `INTERNAL_TOKEN`, `-v storage-*-data:/data/*`)
+   - `#5`: `git pull && docker build --target central-service -t syncdrive-central .` (run with `PORT=8080`, `DATABASE_URL`, `MAIN/STANDBY/ARCHIVED_*_URL`, `AUTH_SECRET`, `INTERNAL_TOKEN`)
+   - `#1`: `git pull && docker build --target webapp -t syncdrive-webapp .` (run with `PORT=3000`, `CENTRAL_API_URL`, `NEXT_PUBLIC_CENTRAL_API_URL`)
+   - `#6`: `docker run -d --name filesync-postgres -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=<DB_PASSWORD> -e POSTGRES_DB=filesync_db -v pg-data:/var/lib/postgresql/data postgres:16-alpine`
 
 ### Troubleshooting
 
