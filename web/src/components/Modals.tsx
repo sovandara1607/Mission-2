@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { fileDownloadUrl, fileExtension, formatBytes, isImageExtension } from "@/lib/api";
+import { MOTION, usePresence } from "@/lib/motion";
 import { Department, FileRecord, FileVersion, Folder, SyncSchedule, User } from "@/lib/types";
 
 const CRON_DESCRIPTIONS: Record<string, string> = {
@@ -22,6 +23,8 @@ interface ModalFrameProps {
 }
 
 function ModalFrame({ open, icon, title, wide, onClose, children }: ModalFrameProps) {
+  const { mounted, state } = usePresence(open, MOTION.duration.modal);
+
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
@@ -31,11 +34,12 @@ function ModalFrame({ open, icon, title, wide, onClose, children }: ModalFramePr
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <div
       className="m3-scrim"
+      data-state={state}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -65,7 +69,7 @@ interface UploadModalProps {
   initialQueue: File[];
   onClose: () => void;
   onPreviewLocal: (file: File) => void;
-  onSubmit: (files: File[], folderPath: string, onProgress: (label: string) => void) => Promise<void>;
+  onSubmit: (files: File[], folderPath: string) => void | Promise<void>;
 }
 
 export function UploadModal({
@@ -86,7 +90,6 @@ export function UploadModal({
   const [queue, setQueue] = useState<File[]>([]);
   const [targetFolder, setTargetFolder] = useState("");
   const [error, setError] = useState("");
-  const [busyLabel, setBusyLabel] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const wasOpenRef = useRef(false);
@@ -96,7 +99,6 @@ export function UploadModal({
     wasOpenRef.current = open;
     if (!justOpened) return;
     setError("");
-    setBusyLabel("");
     setQueue(initialQueue);
     if (isAdmin) {
       setTargetFolder(selectedFolder);
@@ -138,12 +140,10 @@ export function UploadModal({
             return;
           }
           try {
-            await onSubmit(queue, targetFolder, setBusyLabel);
+            await onSubmit(queue, targetFolder);
             onClose();
           } catch (err) {
             setError(err instanceof Error ? err.message : "Upload failed");
-          } finally {
-            setBusyLabel("");
           }
         }}
       >
@@ -256,7 +256,7 @@ export function UploadModal({
         )}
 
         {(!hasTarget || error) && (
-          <div className="md-banner error">
+          <div className="md-banner error motion-shake">
             {error || "No writable folder assigned. Ask an admin for write permission."}
           </div>
         )}
@@ -268,9 +268,9 @@ export function UploadModal({
           <button
             type="submit"
             className="md-btn md-btn-filled"
-            disabled={!hasTarget || Boolean(busyLabel)}
+            disabled={!hasTarget}
           >
-            {busyLabel || "Upload"}
+            Upload
           </button>
         </div>
       </form>
@@ -402,7 +402,7 @@ export function FolderModal({
           </select>
         </label>
 
-        {error && <div className="md-banner error">{error}</div>}
+        {error && <div className="md-banner error motion-shake">{error}</div>}
 
         <div className="m3-dialog-actions">
           <button type="button" className="md-btn md-btn-text" onClick={onClose}>
@@ -564,7 +564,7 @@ export function TextFileModal({
         </label>
 
         {(!hasTarget || error) && (
-          <div className="md-banner error">
+          <div className="md-banner error motion-shake">
             {error || "No writable folder assigned. Ask an admin for write permission."}
           </div>
         )}
@@ -723,7 +723,7 @@ export function ScheduleModal({ open, existing, onClose, onSubmit }: ScheduleMod
           </select>
         </label>
 
-        {error && <div className="md-banner error">{error}</div>}
+        {error && <div className="md-banner error motion-shake">{error}</div>}
 
         <div className="m3-dialog-actions">
           <button type="button" className="md-btn md-btn-text" onClick={onClose}>
@@ -873,7 +873,7 @@ export function PermModal({ open, departments, users, onClose, onSubmit }: PermM
           </label>
         </div>
 
-        {error && <div className="md-banner error">{error}</div>}
+        {error && <div className="md-banner error motion-shake">{error}</div>}
 
         <div className="m3-dialog-actions">
           <button type="button" className="md-btn md-btn-text" onClick={onClose}>
@@ -1005,7 +1005,7 @@ export function UserModal({ open, departments, onClose, onSubmit }: UserModalPro
           </select>
         </label>
 
-        {error && <div className="md-banner error">{error}</div>}
+        {error && <div className="md-banner error motion-shake">{error}</div>}
 
         <div className="m3-dialog-actions">
           <button type="button" className="md-btn md-btn-text" onClick={onClose}>
@@ -1086,7 +1086,7 @@ export function DeptModal({ open, onClose, onSubmit }: DeptModalProps) {
           </div>
         </label>
 
-        {error && <div className="md-banner error">{error}</div>}
+        {error && <div className="md-banner error motion-shake">{error}</div>}
 
         <div className="m3-dialog-actions">
           <button type="button" className="md-btn md-btn-text" onClick={onClose}>
@@ -1211,22 +1211,27 @@ interface ConfirmModalProps {
 
 export function ConfirmModal({ confirm, onClose, onError }: ConfirmModalProps) {
   const [busy, setBusy] = useState(false);
+  const lastConfirmRef = useRef<ConfirmState | null>(null);
+  if (confirm) {
+    lastConfirmRef.current = confirm;
+  }
+  const activeConfirm = confirm ?? lastConfirmRef.current;
 
   return (
     <ModalFrame
       open={Boolean(confirm)}
-      icon={confirm?.danger ? "delete_forever" : "warning"}
-      title={confirm?.title || "Confirm"}
+      icon={activeConfirm?.danger ? "delete_forever" : "warning"}
+      title={activeConfirm?.title || "Confirm"}
       onClose={onClose}
     >
-      <p className="confirm-msg">{confirm?.message}</p>
+      <p className="confirm-msg">{activeConfirm?.message}</p>
       <div className="m3-dialog-actions">
         <button type="button" className="md-btn md-btn-text" onClick={onClose}>
           Cancel
         </button>
         <button
           type="button"
-          className={`md-btn ${confirm?.danger ? "md-btn-danger-tonal" : "md-btn-filled"}`}
+          className={`md-btn ${activeConfirm?.danger ? "md-btn-danger-tonal" : "md-btn-filled"}`}
           disabled={busy}
           onClick={async () => {
             if (!confirm) return;
@@ -1241,7 +1246,7 @@ export function ConfirmModal({ confirm, onClose, onError }: ConfirmModalProps) {
             }
           }}
         >
-          {busy ? "Working..." : confirm?.confirmLabel || "Confirm"}
+          {busy ? "Working..." : activeConfirm?.confirmLabel || "Confirm"}
         </button>
       </div>
     </ModalFrame>

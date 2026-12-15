@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   decodeUTF8Text,
   detectPreviewCategory,
@@ -12,6 +12,7 @@ import {
   parseCSV,
   renderSimpleMarkdown,
 } from "@/lib/api";
+import { MOTION, usePresence } from "@/lib/motion";
 import { FileRecord, NodeRole } from "@/lib/types";
 
 export type PreviewSource =
@@ -51,28 +52,34 @@ export function PreviewModal({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const { mounted, state } = usePresence(Boolean(source), MOTION.duration.modal);
+  const lastSourceRef = useRef<PreviewSource | null>(null);
+  if (source) {
+    lastSourceRef.current = source;
+  }
+  const activeSource = source ?? lastSourceRef.current;
 
   const fileMeta = useMemo(() => {
-    if (!source) return null;
-    if (source.kind === "local") {
+    if (!activeSource) return null;
+    if (activeSource.kind === "local") {
       return {
         id: 0,
-        name: source.localFile.name,
-        size: source.localFile.size,
-        contentType: source.localFile.type || "application/octet-stream",
+        name: activeSource.localFile.name,
+        size: activeSource.localFile.size,
+        contentType: activeSource.localFile.type || "application/octet-stream",
         sha256: "",
         onMain: false,
       };
     }
     return {
-      id: source.file.id,
-      name: source.file.name,
-      size: source.file.size,
-      contentType: source.file.content_type || "application/octet-stream",
-      sha256: source.file.sha256,
-      onMain: source.file.on_main,
+      id: activeSource.file.id,
+      name: activeSource.file.name,
+      size: activeSource.file.size,
+      contentType: activeSource.file.content_type || "application/octet-stream",
+      sha256: activeSource.file.sha256,
+      onMain: activeSource.file.on_main,
     };
-  }, [source]);
+  }, [activeSource]);
 
   useEffect(() => {
     setZoom(1);
@@ -99,38 +106,38 @@ export function PreviewModal({
   }, [source]);
 
   const archiveFallbackVersion =
-    source?.kind === "remote" &&
-    source.node === "archived" &&
-    !source.file.on_archived &&
-    source.file.current_version > 0
-      ? source.file.current_version
+    activeSource?.kind === "remote" &&
+    activeSource.node === "archived" &&
+    !activeSource.file.on_archived &&
+    activeSource.file.current_version > 0
+      ? activeSource.file.current_version
       : undefined;
 
   const inlineUrl = useMemo(() => {
-    if (!source) return "";
-    if (source.kind === "local") return localUrl;
+    if (!activeSource) return "";
+    if (activeSource.kind === "local") return localUrl;
     return fileDownloadUrl(
       apiBase,
-      source.file.id,
-      source.node,
+      activeSource.file.id,
+      activeSource.node,
       token,
       true,
       archiveFallbackVersion
     );
-  }, [source, localUrl, apiBase, token, archiveFallbackVersion]);
+  }, [activeSource, localUrl, apiBase, token, archiveFallbackVersion]);
 
   const downloadUrl = useMemo(() => {
-    if (!source) return "";
-    if (source.kind === "local") return localUrl;
+    if (!activeSource) return "";
+    if (activeSource.kind === "local") return localUrl;
     return fileDownloadUrl(
       apiBase,
-      source.file.id,
-      source.node,
+      activeSource.file.id,
+      activeSource.node,
       token,
       false,
       archiveFallbackVersion
     );
-  }, [source, localUrl, apiBase, token, archiveFallbackVersion]);
+  }, [activeSource, localUrl, apiBase, token, archiveFallbackVersion]);
 
   const category = useMemo(() => {
     if (!fileMeta) return "probe" as const;
@@ -196,7 +203,9 @@ export function PreviewModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [source, remoteIdx, remoteFiles, onClose, onNavigateRemote]);
 
-  if (!source || !fileMeta) return null;
+  if (!mounted || !activeSource || !fileMeta) return null;
+
+  const displaySource = activeSource;
 
   const ext = (fileExtension(fileMeta.name) || "FILE").toUpperCase();
   const decodedText = bytes ? decodeUTF8Text(bytes) : null;
@@ -221,6 +230,7 @@ export function PreviewModal({
     <div
       id="preview-modal"
       className="preview-scrim"
+      data-state={state}
       role="dialog"
       aria-modal="true"
       aria-labelledby="preview-filename"
@@ -238,17 +248,17 @@ export function PreviewModal({
         </div>
 
         <div className="preview-node-tabs">
-          {source.kind === "local" ? (
+          {displaySource.kind === "local" ? (
             <span className="preview-node-btn active">Local Queue Draft</span>
           ) : isAdmin ? (
             (
               [
-                { role: "main", label: "#2 Main", ok: source.file.on_main },
-                { role: "standby", label: "#3 Standby", ok: source.file.on_standby },
+                { role: "main", label: "#2 Main", ok: displaySource.file.on_main },
+                { role: "standby", label: "#3 Standby", ok: displaySource.file.on_standby },
                 {
                   role: "archived",
                   label: "#4 Archived",
-                  ok: source.file.on_archived || source.file.current_version > 0,
+                  ok: displaySource.file.on_archived || displaySource.file.current_version > 0,
                 },
               ] as const
             )
@@ -257,7 +267,7 @@ export function PreviewModal({
                 <button
                   key={n.role}
                   type="button"
-                  className={`preview-node-btn ${source.node === n.role ? "active" : ""}`}
+                  className={`preview-node-btn ${displaySource.node === n.role ? "active" : ""}`}
                   onClick={() => onChangeNode(n.role)}
                 >
                   {n.label}
@@ -272,7 +282,7 @@ export function PreviewModal({
             className="preview-icon-btn"
             title="Previous"
             aria-label="Previous file"
-            disabled={source.kind !== "remote" || remoteIdx <= 0}
+            disabled={displaySource.kind !== "remote" || remoteIdx <= 0}
             onClick={() => remoteIdx > 0 && onNavigateRemote(remoteFiles[remoteIdx - 1])}
           >
             <span className="material-symbols-rounded">chevron_left</span>
@@ -283,7 +293,7 @@ export function PreviewModal({
             title="Next"
             aria-label="Next file"
             disabled={
-              source.kind !== "remote" ||
+              displaySource.kind !== "remote" ||
               remoteIdx < 0 ||
               remoteIdx >= remoteFiles.length - 1
             }
@@ -505,15 +515,15 @@ export function PreviewModal({
           )}
 
           {textValue !== null &&
-            source.kind === "remote" &&
-            source.file.on_main &&
+            displaySource.kind === "remote" &&
+            displaySource.file.on_main &&
             canEditRemote && (
               <button
                 type="button"
                 className="preview-tool-btn"
                 onClick={() => {
                   onClose();
-                  onEditRemote(source.file);
+                  onEditRemote(displaySource.file);
                 }}
               >
                 Edit Content

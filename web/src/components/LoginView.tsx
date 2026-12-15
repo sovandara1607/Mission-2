@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { staggerStyle } from "@/lib/motion";
 
 interface LoginViewProps {
   onLogin: (username: string, password: string) => Promise<void>;
@@ -79,7 +80,7 @@ export function LoginView({ onLogin }: LoginViewProps) {
             </div>
           </label>
 
-          {error && <div className="md-banner error">{error}</div>}
+          {error && <div className="md-banner error motion-shake">{error}</div>}
 
           <button type="submit" className="md-btn md-btn-filled full-width" disabled={busy}>
             <span className="material-symbols-rounded">login</span>
@@ -90,11 +91,12 @@ export function LoginView({ onLogin }: LoginViewProps) {
         <div className="demo-section">
           <div className="label-medium muted">Demo Accounts</div>
           <div className="demo-chips">
-            {DEMO_ACCOUNTS.map((acc) => (
+            {DEMO_ACCOUNTS.map((acc, idx) => (
               <button
                 key={acc.username}
                 type="button"
-                className="demo-pill md-assist-chip"
+                className="demo-pill md-assist-chip motion-stagger-item"
+                style={staggerStyle(idx, 40)}
                 disabled={busy}
                 onClick={() => {
                   setUsername(acc.username);

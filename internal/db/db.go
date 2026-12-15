@@ -421,20 +421,6 @@ func (s *Store) UpsertFolder(ctx context.Context, path, name, parentPath string,
 	return f, nil
 }
 
-func (s *Store) GetFolderByID(ctx context.Context, id int) (Folder, error) {
-	var f Folder
-	err := s.Pool.QueryRow(ctx, `
-		SELECT f.id, f.path, f.name, f.parent_path, f.department_id, COALESCE(d.name,''), f.created_by, COALESCE(u.username,''),
-		       f.main_url, f.standby_url, f.archive_url, f.created_at
-		FROM folders f
-		LEFT JOIN departments d ON d.id = f.department_id
-		LEFT JOIN users u ON u.id = f.created_by
-		WHERE f.id = $1
-	`, id).Scan(&f.ID, &f.Path, &f.Name, &f.ParentPath, &f.DepartmentID, &f.DepartmentName, &f.CreatedBy, &f.CreatedByName,
-		&f.MainURL, &f.StandbyURL, &f.ArchiveURL, &f.CreatedAt)
-	return f, err
-}
-
 func (s *Store) GetFolderByPath(ctx context.Context, p string) (Folder, error) {
 	var f Folder
 	err := s.Pool.QueryRow(ctx, `
@@ -593,11 +579,6 @@ func (s *Store) UpsertFolderPermission(ctx context.Context, folderID int, deptID
 
 func (s *Store) DeleteFolderPermission(ctx context.Context, folderID, permID int) error {
 	_, err := s.Pool.Exec(ctx, `DELETE FROM folder_permissions WHERE id = $1 AND folder_id = $2`, permID, folderID)
-	return err
-}
-
-func (s *Store) DeleteFolderByPath(ctx context.Context, p string) error {
-	_, err := s.Pool.Exec(ctx, `DELETE FROM folders WHERE path = $1`, p)
 	return err
 }
 

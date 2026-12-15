@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { formatBytes } from "@/lib/api";
+import { MOTION, usePresence } from "@/lib/motion";
 import { UploadTask } from "@/lib/types";
 import { AppleIcon } from "./AppleIcons";
+import { Collapsible } from "./Motion";
 
 interface UploadManagerProps {
   isAdmin: boolean;
@@ -25,12 +27,18 @@ export function UploadManager({
   onSyncAll,
 }: UploadManagerProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const { mounted, state } = usePresence(tasks.length > 0, MOTION.duration.base);
+  const lastTasksRef = useRef<UploadTask[]>([]);
+  if (tasks.length > 0) {
+    lastTasksRef.current = tasks;
+  }
+  const activeTasks = tasks.length > 0 ? tasks : lastTasksRef.current;
 
-  if (tasks.length === 0) return null;
+  if (!mounted || activeTasks.length === 0) return null;
 
-  const activeCount = tasks.filter((t) => t.status === "queued" || t.status === "uploading").length;
-  const doneCount = tasks.filter((t) => t.status === "done").length;
-  const errorCount = tasks.filter((t) => t.status === "error").length;
+  const activeCount = activeTasks.filter((t) => t.status === "queued" || t.status === "uploading").length;
+  const doneCount = activeTasks.filter((t) => t.status === "done").length;
+  const errorCount = activeTasks.filter((t) => t.status === "error").length;
 
   let headerLabel = `${doneCount} upload${doneCount === 1 ? "" : "s"} complete`;
   if (activeCount > 0) {
@@ -40,7 +48,12 @@ export function UploadManager({
   }
 
   return (
-    <div className="ios-upload-manager" role="region" aria-label="Upload manager">
+    <div
+      className="ios-upload-manager"
+      data-state={state}
+      role="region"
+      aria-label="Upload manager"
+    >
       <div className="ios-upload-head">
         <div className="ios-upload-head-left">
           {activeCount > 0 ? (
@@ -77,10 +90,9 @@ export function UploadManager({
         </div>
       </div>
 
-      {!collapsed && (
-        <>
-          <div className="ios-upload-list">
-            {tasks.map((t) => (
+      <Collapsible open={!collapsed}>
+        <div className="ios-upload-list">
+          {activeTasks.map((t) => (
               <div key={t.id} className="ios-upload-row">
                 <div className="ios-upload-row-top">
                   <span className="ios-upload-name" title={t.file.name}>
@@ -154,8 +166,7 @@ export function UploadManager({
               </div>
             </div>
           )}
-        </>
-      )}
+      </Collapsible>
     </div>
   );
 }

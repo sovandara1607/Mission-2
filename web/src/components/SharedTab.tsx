@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { formatShortDate } from "@/lib/api";
+import { staggerStyle } from "@/lib/motion";
 import { Department, Folder, FolderPermission, User } from "@/lib/types";
 import { AccessTab } from "./AccessTab";
 import { AppleFolderIcon, folderToneForDepartment } from "./AppleFolderIcon";
@@ -109,49 +110,51 @@ export function SharedTab({
         )}
       </div>
 
-      {section === "manage" && isAdmin ? (
-        <AccessTab
-          folders={folders}
-          selectedFolderId={selectedFolderId}
-          onSelectFolderId={onSelectFolderId}
-          permissions={permissions}
-          departments={departments}
-          users={users}
-          onGrantAccess={onGrantAccess}
-          onRevokePermission={onRevokePermission}
-          onAddDept={onAddDept}
-          onAddUser={onAddUser}
-        />
-      ) : filteredFolders.length === 0 ? (
-        <div className="empty-state-box">
-          <AppleIcon name="people" size={40} className="muted" />
-          <strong>
-            {q ? "No shared folders match your search" : "No shared folders assigned yet"}
-          </strong>
-          <span className="body-small muted">
-            {isAdmin
-              ? "Create a folder or assign department permissions to share folders across teams."
-              : "Folders assigned to your department or user account appear here."}
-          </span>
-        </div>
-      ) : (
-        <div className="ios-shared-grid">
-          {filteredFolders.map((f) => {
-            const level = accessLevelLabel(f, isAdmin);
-            return (
-              <div
-                key={f.id}
-                className="ios-shared-card"
-                onClick={() => onOpenFolder(f.path)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onOpenFolder(f.path);
-                  }
-                }}
-              >
+      <div key={section} className="motion-subview-enter">
+        {section === "manage" && isAdmin ? (
+          <AccessTab
+            folders={folders}
+            selectedFolderId={selectedFolderId}
+            onSelectFolderId={onSelectFolderId}
+            permissions={permissions}
+            departments={departments}
+            users={users}
+            onGrantAccess={onGrantAccess}
+            onRevokePermission={onRevokePermission}
+            onAddDept={onAddDept}
+            onAddUser={onAddUser}
+          />
+        ) : filteredFolders.length === 0 ? (
+          <div className="empty-state-box">
+            <AppleIcon name="people" size={40} className="muted" />
+            <strong>
+              {q ? "No shared folders match your search" : "No shared folders assigned yet"}
+            </strong>
+            <span className="body-small muted">
+              {isAdmin
+                ? "Create a folder or assign department permissions to share folders across teams."
+                : "Folders assigned to your department or user account appear here."}
+            </span>
+          </div>
+        ) : (
+          <div className="ios-shared-grid">
+            {filteredFolders.map((f, idx) => {
+              const level = accessLevelLabel(f, isAdmin);
+              return (
+                <div
+                  key={f.id}
+                  className="ios-shared-card motion-stagger-item"
+                  style={staggerStyle(idx)}
+                  onClick={() => onOpenFolder(f.path)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onOpenFolder(f.path);
+                    }
+                  }}
+                >
                 <div className="ios-shared-card-top">
                   <AppleFolderIcon colorTone={folderToneForDepartment(f.department_name)} size={54} />
                   <div className="ios-shared-card-meta">
@@ -203,8 +206,9 @@ export function SharedTab({
               </div>
             );
           })}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {section !== "manage" && (
         <div className="ios-canvas-footer">

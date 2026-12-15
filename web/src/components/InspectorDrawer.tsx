@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   describeSyncStatus,
   fileDownloadUrl,
@@ -10,6 +10,7 @@ import {
   isEditableTextFile,
   preferredNodeForFile,
 } from "@/lib/api";
+import { MOTION, usePresence } from "@/lib/motion";
 import { FileRecord, FileVersion } from "@/lib/types";
 import { AppleIcon } from "./AppleIcons";
 
@@ -44,7 +45,33 @@ export function InspectorDrawer({
   onDelete,
   onRestore,
 }: InspectorDrawerProps) {
-  if (!open) return null;
+  const { mounted, state } = usePresence(open, MOTION.duration.modal);
+  const [copiedSha, setCopiedSha] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setCopiedSha(false);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, [file?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  if (!mounted) return null;
+
+  function handleCopySha() {
+    if (!file?.sha256 || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(file.sha256);
+    setCopiedSha(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedSha(false), 1600);
+  }
 
   const visual = file ? fileTypeVisual(file.name, file.content_type) : null;
   const syncStatus = file ? describeSyncStatus(file) : null;
@@ -55,7 +82,7 @@ export function InspectorDrawer({
       : undefined;
 
   return (
-    <aside className="drive-inspector" aria-label="Details">
+    <aside className="drive-inspector" data-state={state} aria-label="Details">
       <div className="inspector-head">
         <div className="inspector-title">
           <AppleIcon name="info" size={17} />
@@ -117,7 +144,20 @@ export function InspectorDrawer({
               </div>
               <div className="kv-row">
                 <span className="kv-label">SHA-256</span>
-                <span className="tabular-num">{(file.sha256 || "").slice(0, 14)}...</span>
+                <span className="kv-value-wrap">
+                  <span className="tabular-num">{(file.sha256 || "").slice(0, 14)}...</span>
+                  {file.sha256 && (
+                    <button
+                      type="button"
+                      className={`kv-copy-btn ${copiedSha ? "copied" : ""}`}
+                      title={copiedSha ? "Copied!" : "Copy full SHA-256"}
+                      aria-label={copiedSha ? "Copied SHA-256" : "Copy full SHA-256"}
+                      onClick={handleCopySha}
+                    >
+                      <AppleIcon name={copiedSha ? "check" : "copy"} size={13} strokeWidth={1.8} />
+                    </button>
+                  )}
+                </span>
               </div>
               <div className="kv-row">
                 <span className="kv-label">{isAdmin ? "Sync Status" : "Status"}</span>

@@ -25,7 +25,6 @@
 
   --ios-red: #ff3b30;
   --ios-orange: #ff9500;
-  --ios-yellow: #ffcc00;
   --ios-green: #34c759;
   --ios-blue: #007aff;
   --ios-purple: #af52de;
@@ -74,7 +73,6 @@
 
   --ios-red: #ff453a;
   --ios-orange: #ff9f0a;
-  --ios-yellow: #ffd60a;
   --ios-green: #30d158;
   --ios-blue: #0a84ff;
   --ios-purple: #bf5af2;
@@ -101,6 +99,16 @@
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui,
     "Segoe UI", sans-serif;
+  --motion-instant: 120ms;
+  --motion-fast: 160ms;
+  --motion-base: 210ms;
+  --motion-modal: 250ms;
+  --motion-page: 300ms;
+  --motion-entrance: 360ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
 }
 
 * {
@@ -173,13 +181,6 @@ textarea:focus-visible,
   gap: 14px;
 }
 
-.title-large {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-
 .title-medium {
   margin: 0;
   font-size: 15px;
@@ -225,6 +226,7 @@ textarea:focus-visible,
   background: var(--ios-surface-elevated);
   border: 1px solid var(--ios-separator);
   box-shadow: var(--ios-shadow-popover);
+  animation: motionDialogIn var(--motion-entrance) var(--ease-out) both;
 }
 
 .login-header {
@@ -415,7 +417,10 @@ textarea:focus-visible,
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 120ms ease, transform 80ms ease, opacity 120ms ease;
+  transition: background-color var(--motion-instant) var(--ease-out),
+    border-color var(--motion-instant) var(--ease-out),
+    transform var(--motion-instant) var(--ease-out),
+    opacity var(--motion-instant) var(--ease-out);
 }
 
 .md-btn:active:not(:disabled) {
@@ -495,7 +500,9 @@ textarea:focus-visible,
   justify-content: center;
   cursor: pointer;
   text-decoration: none;
-  transition: background-color 120ms ease, color 120ms ease, transform 80ms ease;
+  transition: background-color var(--motion-instant) var(--ease-out),
+    color var(--motion-instant) var(--ease-out),
+    transform var(--motion-instant) var(--ease-out);
 }
 
 .md-icon-btn:active:not(:disabled) {
@@ -575,10 +582,10 @@ textarea:focus-visible,
   overflow: visible;
   position: relative;
   z-index: 40;
-  transition: width 200ms cubic-bezier(0.25, 0.8, 0.25, 1),
-    padding 200ms cubic-bezier(0.25, 0.8, 0.25, 1),
-    opacity 160ms ease,
-    border-color 160ms ease;
+  transition: width var(--motion-base) var(--ease-in-out),
+    padding var(--motion-base) var(--ease-in-out),
+    opacity var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
 }
 
 .ios-sidebar.collapsed {
@@ -800,8 +807,21 @@ textarea:focus-visible,
   justify-content: space-between;
   gap: 12px;
   background: var(--ios-glass);
+  border-bottom: 1px solid transparent;
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+  transition: border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.ios-toolbar.scrolled {
+  border-bottom-color: var(--ios-separator);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme="dark"] .ios-toolbar.scrolled {
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
 }
 
 .ios-toolbar-left {
@@ -1068,18 +1088,31 @@ textarea:focus-visible,
   box-shadow: var(--ios-shadow-popover);
   border: 1px solid var(--ios-glass-border);
   z-index: 90;
+  transform-origin: top right;
+  animation: motionMenuIn var(--motion-fast) var(--ease-out) both;
 }
 
-.m3-popover.align-left,
-.m3-menu.align-left {
-  left: 0;
-  right: auto;
+.m3-popover[data-state="exit"],
+.m3-menu[data-state="exit"] {
+  pointer-events: none;
+  animation: motionMenuOut var(--motion-instant) var(--ease-in) both;
+}
+
+.ios-sidebar-popover {
+  transform-origin: top left;
 }
 
 .m3-popover.align-right,
 .m3-menu.align-right {
   left: auto;
   right: 0;
+}
+
+.m3-menu.floating-fixed {
+  position: fixed;
+  right: auto;
+  z-index: 220;
+  transform-origin: top center;
 }
 
 .m3-popover {
@@ -1127,32 +1160,6 @@ textarea:focus-visible,
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-}
-
-.popover-title {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ios-label-secondary);
-  margin: 4px 0 8px;
-}
-
-.popover-cluster-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.sidebar-node-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-}
-
-.sidebar-node-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
 }
 
 .popover-divider {
@@ -1244,6 +1251,11 @@ textarea:focus-visible,
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  animation: motionBackdropIn var(--motion-fast) var(--ease-out) both;
+}
+
+.drive-drop-overlay[data-state="exit"] {
+  animation: motionBackdropOut var(--motion-fast) var(--ease-in) both;
 }
 
 .drop-overlay-card {
@@ -1254,6 +1266,7 @@ textarea:focus-visible,
   color: var(--ios-accent);
   font-size: 15px;
   font-weight: 600;
+  animation: motionMenuIn var(--motion-base) var(--ease-spring) both;
 }
 
 .drop-overlay-card .material-symbols-rounded {
@@ -1401,15 +1414,24 @@ textarea:focus-visible,
   font-family: inherit;
   cursor: pointer;
   text-align: center;
-  transition: background-color 120ms ease, transform 90ms ease;
+  transition: background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-instant) var(--ease-out);
+}
+
+.ios-folder-item .apple-folder-svg {
+  transition: transform var(--motion-fast) var(--ease-out);
 }
 
 .ios-folder-item:hover {
   background: var(--ios-hover);
 }
 
+.ios-folder-item:hover .apple-folder-svg {
+  transform: translateY(-2px) scale(1.025);
+}
+
 .ios-folder-item:active {
-  transform: scale(0.97);
+  transform: scale(0.975);
 }
 
 .ios-folder-svg-wrap {
@@ -1518,7 +1540,9 @@ textarea:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: box-shadow 120ms ease, border-color 120ms ease;
+  transition: transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
 }
 
 .ios-media-frame img.grid-thumb,
@@ -1543,7 +1567,15 @@ textarea:focus-visible,
   gap: 6px;
   padding-top: 6px;
   overflow: hidden;
-  transition: box-shadow 120ms ease, border-color 120ms ease;
+  transition: transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+}
+
+.ios-file-item:hover .ios-media-frame,
+.ios-file-item:hover .ios-doc-page {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.06);
 }
 
 .ios-doc-page::before {
@@ -1785,7 +1817,6 @@ textarea:focus-visible,
   background: var(--ios-selection);
 }
 
-.col-actions,
 .col-drive-actions {
   width: 156px;
   text-align: right;
@@ -1853,7 +1884,6 @@ textarea:focus-visible,
   flex-shrink: 0;
 }
 
-.row-quick-actions,
 .drive-row-actions {
   display: inline-flex;
   align-items: center;
@@ -2057,6 +2087,15 @@ textarea:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 4px;
+  transition: transform var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+
+.cluster-node-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ios-accent) 36%, var(--ios-separator));
+  box-shadow: var(--ios-shadow-sm);
 }
 
 .cluster-node-card-top {
@@ -2219,6 +2258,12 @@ textarea:focus-visible,
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  animation: motionDrawerIn var(--motion-modal) var(--ease-out) both;
+}
+
+.drive-inspector[data-state="exit"] {
+  pointer-events: none;
+  animation: motionDrawerOut var(--motion-fast) var(--ease-in) both;
 }
 
 .inspector-head {
@@ -2301,8 +2346,45 @@ textarea:focus-visible,
 
 .kv-row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.kv-value-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.kv-copy-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ios-label-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color var(--motion-instant) var(--ease-out),
+    color var(--motion-instant) var(--ease-out),
+    transform var(--motion-instant) var(--ease-out);
+}
+
+.kv-copy-btn:hover {
+  background: var(--ios-hover);
+  color: var(--ios-label);
+}
+
+.kv-copy-btn:active {
+  transform: scale(0.92);
+}
+
+.kv-copy-btn.copied {
+  color: var(--ios-green);
 }
 
 .kv-label {
@@ -2338,6 +2420,12 @@ textarea:focus-visible,
   place-items: center;
   padding: 20px;
   z-index: 120;
+  animation: motionBackdropIn var(--motion-fast) var(--ease-out) both;
+}
+
+.m3-scrim[data-state="exit"] {
+  pointer-events: none;
+  animation: motionBackdropOut var(--motion-fast) var(--ease-in) both;
 }
 
 .m3-dialog {
@@ -2349,6 +2437,11 @@ textarea:focus-visible,
   background: var(--ios-surface-elevated);
   border: 1px solid var(--ios-separator);
   box-shadow: var(--ios-shadow-sheet);
+  animation: motionDialogIn var(--motion-modal) var(--ease-out) both;
+}
+
+.m3-scrim[data-state="exit"] .m3-dialog {
+  animation: motionDialogOut var(--motion-fast) var(--ease-in) both;
 }
 
 .m3-dialog.wide {
@@ -2575,6 +2668,7 @@ textarea:focus-visible,
   padding: 52px 20px;
   text-align: center;
   color: var(--ios-label-secondary);
+  animation: motionEmptyIn var(--motion-page) var(--ease-out) both;
 }
 
 .empty-state-box .material-symbols-rounded {
@@ -2599,6 +2693,12 @@ textarea:focus-visible,
   z-index: 150;
   max-width: min(520px, 90vw);
   text-align: center;
+  animation: motionToastIn var(--motion-base) var(--ease-out) both;
+}
+
+.drive-snackbar[data-state="exit"] {
+  pointer-events: none;
+  animation: motionToastOut var(--motion-fast) var(--ease-in) both;
 }
 
 .drive-snackbar.error {
@@ -2631,6 +2731,20 @@ textarea:focus-visible,
   color: #f5f5f7;
   display: flex;
   flex-direction: column;
+  animation: motionBackdropIn var(--motion-base) var(--ease-out) both;
+}
+
+.preview-scrim[data-state="exit"] {
+  pointer-events: none;
+  animation: motionBackdropOut var(--motion-fast) var(--ease-in) both;
+}
+
+.preview-scrim[data-state="enter"] .preview-stage {
+  animation: motionDialogIn var(--motion-modal) var(--ease-out) both;
+}
+
+.preview-scrim[data-state="exit"] .preview-stage {
+  animation: motionDialogOut var(--motion-fast) var(--ease-in) both;
 }
 
 .preview-topbar {
@@ -2806,7 +2920,7 @@ textarea:focus-visible,
   max-width: 82vw;
   max-height: 74vh;
   transform-origin: center center;
-  transition: transform 140ms ease;
+  transition: transform var(--motion-fast) var(--ease-out);
   border-radius: 6px;
 }
 
@@ -3031,7 +3145,7 @@ textarea:focus-visible,
 
 .ios-storage-seg {
   height: 100%;
-  transition: width 240ms ease;
+  transition: width var(--motion-page) var(--ease-out);
 }
 
 .ios-storage-seg-documents {
@@ -3072,6 +3186,7 @@ textarea:focus-visible,
   background: var(--ios-tint-blue-bg);
   border: 1px solid color-mix(in srgb, var(--ios-accent) 28%, transparent);
   flex-wrap: wrap;
+  animation: motionPageIn var(--motion-base) var(--ease-out) both;
 }
 
 .ios-select-check {
@@ -3094,6 +3209,7 @@ textarea:focus-visible,
 .ios-select-check.checked {
   border-color: var(--ios-accent);
   background: var(--ios-accent);
+  animation: motionMenuIn var(--motion-fast) var(--ease-spring) both;
 }
 
 .col-select-check {
@@ -3161,12 +3277,17 @@ textarea:focus-visible,
   flex-direction: column;
   gap: 14px;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
 }
 
 .ios-shared-card:hover {
   border-color: var(--ios-accent);
   background: var(--ios-surface-elevated);
+  transform: translateY(-2px);
+  box-shadow: var(--ios-shadow-sm);
 }
 
 .ios-shared-card-top {
@@ -3293,6 +3414,15 @@ textarea:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: transform var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+
+.ios-storage-server-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--ios-accent) 36%, var(--ios-separator));
+  box-shadow: var(--ios-shadow-sm);
 }
 
 .ios-upload-manager {
@@ -3308,6 +3438,12 @@ textarea:focus-visible,
   box-shadow: var(--ios-shadow-popover);
   z-index: 140;
   overflow: hidden;
+  animation: motionDockIn var(--motion-base) var(--ease-out) both;
+}
+
+.ios-upload-manager[data-state="exit"] {
+  pointer-events: none;
+  animation: motionDockOut var(--motion-fast) var(--ease-in) both;
 }
 
 .ios-upload-head {
@@ -3407,7 +3543,8 @@ textarea:focus-visible,
 .ios-upload-progress-fill {
   height: 100%;
   background: var(--ios-accent);
-  transition: width 160ms ease;
+  transition: width var(--motion-base) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 .ios-upload-progress-fill.done {
@@ -3426,6 +3563,336 @@ textarea:focus-visible,
   padding: 10px 14px;
   border-top: 1px solid var(--ios-hairline);
   background: color-mix(in srgb, var(--ios-surface) 70%, transparent);
+}
+
+/* ================================================================
+   Centralized Motion Primitives, Skeletons & Keyframes
+   ================================================================ */
+@keyframes motionPageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motionItemIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motionMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes motionMenuOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+}
+
+@keyframes motionBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motionBackdropOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes motionDialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes motionDialogOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+@keyframes motionDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes motionDrawerOut {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes motionToastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes motionToastOut {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.96);
+  }
+}
+
+@keyframes motionDockIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes motionDockOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+
+@keyframes motionEmptyIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes motionShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  65% {
+    transform: translateX(-3px);
+  }
+  85% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes motionShimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.motion-page-enter {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 100%;
+  animation: motionPageIn var(--motion-page) var(--ease-out) both;
+}
+
+.motion-subview-enter {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  animation: motionPageIn var(--motion-base) var(--ease-out) both;
+}
+
+.motion-stagger-item {
+  animation: motionItemIn var(--motion-entrance) var(--ease-out) both;
+  animation-delay: var(--stagger-delay, 0ms);
+}
+
+.motion-reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity var(--motion-entrance) var(--ease-out),
+    transform var(--motion-entrance) var(--ease-out);
+}
+
+.motion-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.motion-collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--motion-base) var(--ease-in-out),
+    opacity var(--motion-fast) var(--ease-out);
+}
+
+.motion-collapsible.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.motion-collapsible-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.motion-shake {
+  animation: motionShake 280ms var(--ease-in-out);
+}
+
+.motion-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+  gap: 30px 20px;
+  padding: 10px 0 14px;
+}
+
+.motion-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px;
+}
+
+.motion-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.motion-skeleton-row {
+  display: grid;
+  grid-template-columns: 24px 1fr 120px 68px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ios-surface);
+}
+
+.motion-skeleton-bar {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--ios-surface) 25%,
+    var(--ios-surface-hover) 50%,
+    var(--ios-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: motionShimmer 1.5s linear infinite;
+}
+
+.motion-skeleton-bar.sk-thumb {
+  width: 78px;
+  height: 86px;
+  border-radius: 10px;
+}
+
+.motion-skeleton-bar.sk-title {
+  width: 96px;
+  height: 12px;
+}
+
+.motion-skeleton-bar.sk-sub {
+  width: 64px;
+  height: 10px;
+}
+
+.motion-skeleton-bar.sk-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.motion-skeleton-bar.sk-name {
+  width: 60%;
+  height: 12px;
+}
+
+.motion-skeleton-bar.sk-meta {
+  width: 84px;
+  height: 12px;
+}
+
+.motion-skeleton-bar.sk-size {
+  width: 48px;
+  height: 12px;
 }
 
 /* ================================================================
@@ -3546,5 +4013,14 @@ textarea:focus-visible,
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+
+  .motion-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .motion-skeleton-bar {
+    animation: none !important;
   }
 }

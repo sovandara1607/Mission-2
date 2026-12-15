@@ -3,7 +3,9 @@
 import React, { useMemo } from "react";
 import { computeStorageBreakdown, fileTypeVisual, formatBytes, formatShortDate } from "@/lib/api";
 import { CompareResult, FileRecord, NodeTree, StorageCategory } from "@/lib/types";
+import { staggerStyle } from "@/lib/motion";
 import { AppleIcon } from "./AppleIcons";
+import { ScrollReveal } from "./Motion";
 
 interface StorageTabProps {
   files: FileRecord[];
@@ -77,7 +79,7 @@ export function StorageTab({
         bytes: sumTreeBytes(comparison?.standby),
         extra: "",
         onAction: onOpenCluster,
-        actionLabel: "Open Sync Center",
+        actionLabel: "Open Cluster",
       },
       {
         id: "archived",
@@ -172,8 +174,12 @@ export function StorageTab({
       </div>
 
       <div className="ios-storage-server-grid">
-        {nodeCards.map((node) => (
-          <div key={node.id} className="m3-subcard ios-storage-server-card">
+        {nodeCards.map((node, idx) => (
+          <div
+            key={node.id}
+            className="m3-subcard ios-storage-server-card motion-stagger-item"
+            style={staggerStyle(idx)}
+          >
             <div className="subcard-head">
               <div>
                 <h3 className="title-medium">{node.title}</h3>
@@ -194,7 +200,7 @@ export function StorageTab({
         ))}
       </div>
 
-      <div className="drive-section">
+      <ScrollReveal className="drive-section">
         <div className="drive-section-head">
           <div className="drive-section-title">Largest Active Files</div>
         </div>
@@ -281,7 +287,7 @@ export function StorageTab({
             </table>
           </div>
         )}
-      </div>
+      </ScrollReveal>
     </section>
   );
 }

@@ -2,8 +2,10 @@
 
 import React, { useState } from "react";
 import { formatBytes, ServerSummaryItem, StorageCategorySummary } from "@/lib/api";
+import { MOTION, usePresence } from "@/lib/motion";
 import { TabKey, User } from "@/lib/types";
 import { AppleIcon } from "./AppleIcons";
+import { Collapsible } from "./Motion";
 
 interface SidebarProps {
   user: User;
@@ -50,6 +52,10 @@ export function Sidebar({
 }: SidebarProps) {
   const [locationsOpen, setLocationsOpen] = useState(true);
   const [serversOpen, setServersOpen] = useState(true);
+  const { mounted: accountPopMounted, state: accountPopState } = usePresence(
+    openPopover === "account",
+    MOTION.duration.fast
+  );
 
   const initials = (user.full_name || user.username || "U").trim().charAt(0).toUpperCase();
   const onlineCount = clusterItems.filter((i) => i.ok).length;
@@ -93,9 +99,10 @@ export function Sidebar({
           </button>
         </div>
 
-        {openPopover === "account" && (
+        {accountPopMounted && (
           <div
             className="m3-popover ios-sidebar-popover account-popover"
+            data-state={accountPopState}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="account-pop-head">
@@ -123,7 +130,7 @@ export function Sidebar({
                 }}
               >
                 <span className={`ios-dot ${allOnline ? "green" : "red"}`} />
-                <span>Sync Center</span>
+                <span>Cluster</span>
                 <span className="menu-item-meta tabular-num">
                   {clusterItems.length ? `${onlineCount}/${clusterItems.length} Online` : "Offline"}
                 </span>
@@ -184,15 +191,13 @@ export function Sidebar({
             {isAdmin && (
               <button
                 type="button"
-                className={`ios-nav-item ${
-                  activeTab === "cluster" || activeTab === "cron" ? "active" : ""
-                }`}
-                title="Sync Center"
+                className={`ios-nav-item ${activeTab === "cluster" ? "active" : ""}`}
+                title="Cluster"
                 onClick={() => onSelectTab("cluster")}
               >
                 <span className="ios-nav-left">
-                  <AppleIcon name="sync" size={18} />
-                  <span className="ios-nav-label">Sync Center</span>
+                  <AppleIcon name="server" size={18} />
+                  <span className="ios-nav-label">Cluster</span>
                 </span>
                 {pendingSyncCount > 0 && (
                   <span className="ios-nav-badge warn tabular-num">{pendingSyncCount}</span>
@@ -213,7 +218,7 @@ export function Sidebar({
             <AppleIcon name="chevron-down" size={15} className="ios-group-chevron" />
           </button>
 
-          {locationsOpen && (
+          <Collapsible open={locationsOpen}>
             <div className="ios-nav-section">
               <button
                 type="button"
@@ -256,7 +261,7 @@ export function Sidebar({
                 </button>
               )}
             </div>
-          )}
+          </Collapsible>
 
           {isAdmin && (
             <>
@@ -272,7 +277,7 @@ export function Sidebar({
                 <AppleIcon name="chevron-down" size={15} className="ios-group-chevron" />
               </button>
 
-              {serversOpen && (
+              <Collapsible open={serversOpen}>
                 <div className="ios-nav-section">
                   {serverNodes.length ? (
                     serverNodes.map((it, idx) => {
@@ -301,7 +306,7 @@ export function Sidebar({
                     </div>
                   )}
                 </div>
-              )}
+              </Collapsible>
             </>
           )}
         </nav>

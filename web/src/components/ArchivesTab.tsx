@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
+  computeFloatingMenuStyle,
   fileDownloadUrl,
   FileTypeTone,
   fileTypeVisual,
@@ -9,6 +11,7 @@ import {
   formatShortDate,
   isImageExtension,
 } from "@/lib/api";
+import { staggerStyle } from "@/lib/motion";
 import { FileRecord, TreeVersionEntry } from "@/lib/types";
 import { AppleIcon } from "./AppleIcons";
 
@@ -57,24 +60,47 @@ export function ArchivesTab({
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; minWidth: number } | null>(null);
   const [failedThumbs, setFailedThumbs] = useState<Record<number, boolean>>({});
+
+  function closeMenu() {
+    setOpenMenuKey(null);
+    setMenuPos(null);
+  }
+
+  function toggleMenu(key: string, triggerEl: HTMLElement, estHeight = 200) {
+    if (openMenuKey === key) {
+      closeMenu();
+      return;
+    }
+    setMenuPos(computeFloatingMenuStyle(triggerEl, 232, estHeight));
+    setOpenMenuKey(key);
+  }
 
   useEffect(() => {
     if (!openMenuKey) return;
     function onDocClick(e: MouseEvent) {
       const target = e.target as HTMLElement | null;
-      if (!target?.closest(".row-menu-anchor") && !target?.closest(".file-card-menu-anchor")) {
-        setOpenMenuKey(null);
+      if (
+        !target?.closest(".row-menu-anchor") &&
+        !target?.closest(".file-card-menu-anchor") &&
+        !target?.closest(".m3-menu")
+      ) {
+        closeMenu();
       }
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpenMenuKey(null);
+      if (e.key === "Escape") closeMenu();
     }
     document.addEventListener("click", onDocClick);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
     return () => {
       document.removeEventListener("click", onDocClick);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
     };
   }, [openMenuKey]);
 
@@ -188,7 +214,7 @@ export function ArchivesTab({
               aria-pressed={scope === "files"}
               onClick={() => {
                 setScope("files");
-                setOpenMenuKey(null);
+                closeMenu();
               }}
             >
               All Archived
@@ -199,7 +225,7 @@ export function ArchivesTab({
               aria-pressed={scope === "trash"}
               onClick={() => {
                 setScope("trash");
-                setOpenMenuKey(null);
+                closeMenu();
               }}
             >
               Trash ({deletedCount})
@@ -211,7 +237,7 @@ export function ArchivesTab({
                 aria-pressed={scope === "versions"}
                 onClick={() => {
                   setScope("versions");
-                  setOpenMenuKey(null);
+                  closeMenu();
                 }}
               >
                 Versions ({versions.length})
@@ -252,7 +278,8 @@ export function ArchivesTab({
         )}
       </div>
 
-      {scope !== "versions" ? (
+      <div key={scope} className="motion-subview-enter">
+        {scope !== "versions" ? (
         filteredFiles.length === 0 ? (
           <div className="empty-state-box">
             <AppleIcon name="trash" size={38} className="muted" />
@@ -276,7 +303,7 @@ export function ArchivesTab({
           </div>
         ) : viewMode === "grid" ? (
           <div className="ios-grid">
-            {filteredFiles.map((f) => {
+            {filteredFiles.map((f, idx) => {
               const key = `file-${f.id}`;
               const visual = fileTypeVisual(f.name, f.content_type);
               const isSel = selectedKey === key;
@@ -304,7 +331,10 @@ export function ArchivesTab({
               return (
                 <div
                   key={f.id}
-                  className={`ios-file-item ${isSel ? "selected" : ""} ${menuOpen ? "menu-open" : ""}`}
+                  className={`ios-file-item motion-stagger-item ${isSel ? "selected" : ""} ${
+                    menuOpen ? "menu-open" : ""
+                  }`}
+                  style={staggerStyle(idx)}
                   onClick={() => setSelectedKey(key)}
                   onDoubleClick={() => onPreview(f)}
                 >
@@ -349,70 +379,75 @@ export function ArchivesTab({
                         aria-expanded={menuOpen}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setOpenMenuKey((prev) => (prev === key ? null : key));
+                          toggleMenu(key, e.currentTarget, 190);
                         }}
                       >
                         <AppleIcon name="ellipsis" size={15} />
                       </button>
 
-                      {menuOpen && (
-                        <div
-                          className="m3-menu align-right"
-                          role="menu"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            className="m3-menu-item"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenMenuKey(null);
-                              onPreview(f);
-                            }}
+                      {menuOpen &&
+                        menuPos &&
+                        typeof document !== "undefined" &&
+                        createPortal(
+                          <div
+                            className="m3-menu floating-fixed"
+                            style={menuPos}
+                            role="menu"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <span className="material-symbols-rounded">visibility</span>
-                            <span>Quick Look</span>
-                          </button>
-                          {canRestoreFile(f) && (
                             <button
                               type="button"
                               className="m3-menu-item"
                               role="menuitem"
                               onClick={() => {
-                                setOpenMenuKey(null);
-                                onRestore(f);
+                                closeMenu();
+                                onPreview(f);
                               }}
                             >
-                              <span className="material-symbols-rounded">restore</span>
-                              <span>{isAdmin ? "Restore to Main & Standby" : "Restore"}</span>
+                              <span className="material-symbols-rounded">visibility</span>
+                              <span>Quick Look</span>
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            className="m3-menu-item"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenMenuKey(null);
-                              onOpenVersions(f);
-                            }}
-                          >
-                            <span className="material-symbols-rounded">history</span>
-                            <span>Version history</span>
-                            <span className="menu-item-meta tabular-num">v{f.current_version}</span>
-                          </button>
-                          <a
-                            className="m3-menu-item"
-                            role="menuitem"
-                            href={archiveUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={() => setOpenMenuKey(null)}
-                          >
-                            <span className="material-symbols-rounded">download</span>
-                            <span>{isAdmin ? "Download from #4" : "Download"}</span>
-                          </a>
-                        </div>
-                      )}
+                            {canRestoreFile(f) && (
+                              <button
+                                type="button"
+                                className="m3-menu-item"
+                                role="menuitem"
+                                onClick={() => {
+                                  closeMenu();
+                                  onRestore(f);
+                                }}
+                              >
+                                <span className="material-symbols-rounded">restore</span>
+                                <span>{isAdmin ? "Restore to Main & Standby" : "Restore"}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="m3-menu-item"
+                              role="menuitem"
+                              onClick={() => {
+                                closeMenu();
+                                onOpenVersions(f);
+                              }}
+                            >
+                              <span className="material-symbols-rounded">history</span>
+                              <span>Version history</span>
+                              <span className="menu-item-meta tabular-num">v{f.current_version}</span>
+                            </button>
+                            <a
+                              className="m3-menu-item"
+                              role="menuitem"
+                              href={archiveUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={closeMenu}
+                            >
+                              <span className="material-symbols-rounded">download</span>
+                              <span>{isAdmin ? "Download from #4" : "Download"}</span>
+                            </a>
+                          </div>,
+                          document.body
+                        )}
                     </div>
                   </div>
 
@@ -532,70 +567,75 @@ export function ArchivesTab({
                               aria-expanded={menuOpen}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setOpenMenuKey((prev) => (prev === key ? null : key));
+                                toggleMenu(key, e.currentTarget, 190);
                               }}
                             >
                               <span className="material-symbols-rounded">more_horiz</span>
                             </button>
 
-                            {menuOpen && (
-                              <div
-                                className="m3-menu align-right"
-                                role="menu"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <button
-                                  type="button"
-                                  className="m3-menu-item"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenMenuKey(null);
-                                    onPreview(f);
-                                  }}
+                            {menuOpen &&
+                              menuPos &&
+                              typeof document !== "undefined" &&
+                              createPortal(
+                                <div
+                                  className="m3-menu floating-fixed"
+                                  style={menuPos}
+                                  role="menu"
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  <span className="material-symbols-rounded">visibility</span>
-                                  <span>Quick Look</span>
-                                </button>
-                                {canRestoreFile(f) && (
                                   <button
                                     type="button"
                                     className="m3-menu-item"
                                     role="menuitem"
                                     onClick={() => {
-                                      setOpenMenuKey(null);
-                                      onRestore(f);
+                                      closeMenu();
+                                      onPreview(f);
                                     }}
                                   >
-                                    <span className="material-symbols-rounded">restore</span>
-                                    <span>{isAdmin ? "Restore to Main & Standby" : "Restore"}</span>
+                                    <span className="material-symbols-rounded">visibility</span>
+                                    <span>Quick Look</span>
                                   </button>
-                                )}
-                                <button
-                                  type="button"
-                                  className="m3-menu-item"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenMenuKey(null);
-                                    onOpenVersions(f);
-                                  }}
-                                >
-                                  <span className="material-symbols-rounded">history</span>
-                                  <span>Version history</span>
-                                  <span className="menu-item-meta tabular-num">v{f.current_version}</span>
-                                </button>
-                                <a
-                                  className="m3-menu-item"
-                                  role="menuitem"
-                                  href={archiveUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={() => setOpenMenuKey(null)}
-                                >
-                                  <span className="material-symbols-rounded">download</span>
-                                  <span>{isAdmin ? "Download from #4" : "Download"}</span>
-                                </a>
-                              </div>
-                            )}
+                                  {canRestoreFile(f) && (
+                                    <button
+                                      type="button"
+                                      className="m3-menu-item"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        closeMenu();
+                                        onRestore(f);
+                                      }}
+                                    >
+                                      <span className="material-symbols-rounded">restore</span>
+                                      <span>{isAdmin ? "Restore to Main & Standby" : "Restore"}</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="m3-menu-item"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      closeMenu();
+                                      onOpenVersions(f);
+                                    }}
+                                  >
+                                    <span className="material-symbols-rounded">history</span>
+                                    <span>Version history</span>
+                                    <span className="menu-item-meta tabular-num">v{f.current_version}</span>
+                                  </button>
+                                  <a
+                                    className="m3-menu-item"
+                                    role="menuitem"
+                                    href={archiveUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={closeMenu}
+                                  >
+                                    <span className="material-symbols-rounded">download</span>
+                                    <span>{isAdmin ? "Download from #4" : "Download"}</span>
+                                  </a>
+                                </div>,
+                                document.body
+                              )}
                           </div>
                         </div>
                       </td>
@@ -717,72 +757,77 @@ export function ArchivesTab({
                             aria-expanded={menuOpen}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setOpenMenuKey((prev) => (prev === key ? null : key));
+                              toggleMenu(key, e.currentTarget, 160);
                             }}
                           >
                             <span className="material-symbols-rounded">more_horiz</span>
                           </button>
 
-                          {menuOpen && (
-                            <div
-                              className="m3-menu align-right"
-                              role="menu"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {match && (
-                                <button
-                                  type="button"
-                                  className="m3-menu-item"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenMenuKey(null);
-                                    onPreview(match);
-                                  }}
-                                >
-                                  <span className="material-symbols-rounded">visibility</span>
-                                  <span>Quick Look</span>
-                                </button>
-                              )}
-                              {match && (
-                                <button
-                                  type="button"
-                                  className="m3-menu-item"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenMenuKey(null);
-                                    onRestore(match, v.version_number);
-                                  }}
-                                >
-                                  <span className="material-symbols-rounded">restore</span>
-                                  <span>Restore v{v.version_number}</span>
-                                </button>
-                              )}
-                              {(match || v.url) && (
-                                <a
-                                  className="m3-menu-item"
-                                  role="menuitem"
-                                  href={
-                                    match
-                                      ? fileDownloadUrl(
-                                          apiBase,
-                                          match.id,
-                                          "archived",
-                                          token,
-                                          false,
-                                          v.version_number
-                                        )
-                                      : v.url
-                                  }
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  onClick={() => setOpenMenuKey(null)}
-                                >
-                                  <span className="material-symbols-rounded">download</span>
-                                  <span>Download v{v.version_number}</span>
-                                </a>
-                              )}
-                            </div>
-                          )}
+                          {menuOpen &&
+                            menuPos &&
+                            typeof document !== "undefined" &&
+                            createPortal(
+                              <div
+                                className="m3-menu floating-fixed"
+                                style={menuPos}
+                                role="menu"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {match && (
+                                  <button
+                                    type="button"
+                                    className="m3-menu-item"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      closeMenu();
+                                      onPreview(match);
+                                    }}
+                                  >
+                                    <span className="material-symbols-rounded">visibility</span>
+                                    <span>Quick Look</span>
+                                  </button>
+                                )}
+                                {match && (
+                                  <button
+                                    type="button"
+                                    className="m3-menu-item"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      closeMenu();
+                                      onRestore(match, v.version_number);
+                                    }}
+                                  >
+                                    <span className="material-symbols-rounded">restore</span>
+                                    <span>Restore v{v.version_number}</span>
+                                  </button>
+                                )}
+                                {(match || v.url) && (
+                                  <a
+                                    className="m3-menu-item"
+                                    role="menuitem"
+                                    href={
+                                      match
+                                        ? fileDownloadUrl(
+                                            apiBase,
+                                            match.id,
+                                            "archived",
+                                            token,
+                                            false,
+                                            v.version_number
+                                          )
+                                        : v.url
+                                    }
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    onClick={closeMenu}
+                                  >
+                                    <span className="material-symbols-rounded">download</span>
+                                    <span>Download v{v.version_number}</span>
+                                  </a>
+                                )}
+                              </div>,
+                              document.body
+                            )}
                         </div>
                       </div>
                     </td>
@@ -793,6 +838,7 @@ export function ArchivesTab({
           </table>
         </div>
       )}
+      </div>
 
       <div className="ios-canvas-footer">
         <strong>

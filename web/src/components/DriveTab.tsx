@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
+  computeFloatingMenuStyle,
   fileDownloadUrl,
   fileTypeVisual,
   formatBytes,
@@ -11,10 +13,13 @@ import {
   preferredNodeForFile,
 } from "@/lib/api";
 import { DriveSortKey, FileRecord, Folder, SortDir, StorageCategory } from "@/lib/types";
+import { staggerStyle } from "@/lib/motion";
 import { AppleFolderIcon, folderToneForDepartment } from "./AppleFolderIcon";
 import { AppleIcon } from "./AppleIcons";
+import { WorkspaceSkeleton } from "./Motion";
 
 interface DriveTabProps {
+  loading?: boolean;
   apiBase: string;
   token: string;
   isAdmin: boolean;
@@ -38,7 +43,7 @@ interface DriveTabProps {
   onToggleSortDir: () => void;
   selectionMode: boolean;
   selectedFileIds: number[];
-  onToggleSelectFile: (id: number, multi: boolean) => void;
+  onToggleSelectFile: (id: number) => void;
   onSelectAllFiles: () => void;
   onClearSelection: () => void;
   onBulkDelete: (files: FileRecord[]) => void;
@@ -70,6 +75,7 @@ function folderGlyph(name: string): string {
 }
 
 export function DriveTab({
+  loading = false,
   apiBase,
   token,
   isAdmin,
@@ -116,7 +122,14 @@ export function DriveTab({
   const activeFolder = folders.find((f) => f.path === selectedFolder);
   const [openMenuFileId, setOpenMenuFileId] = useState<number | null>(null);
   const [openMenuFolderId, setOpenMenuFolderId] = useState<number | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; minWidth: number } | null>(null);
   const [failedThumbs, setFailedThumbs] = useState<Record<number, boolean>>({});
+
+  function closeMenus() {
+    setOpenMenuFileId(null);
+    setOpenMenuFolderId(null);
+    setMenuPos(null);
+  }
 
   useEffect(() => {
     if (openMenuFileId === null && openMenuFolderId === null) return;
@@ -125,23 +138,26 @@ export function DriveTab({
       if (
         !target?.closest(".file-card-menu-anchor") &&
         !target?.closest(".row-menu-anchor") &&
-        !target?.closest(".folder-card-menu-anchor")
+        !target?.closest(".folder-card-menu-anchor") &&
+        !target?.closest(".m3-menu")
       ) {
-        setOpenMenuFileId(null);
-        setOpenMenuFolderId(null);
+        closeMenus();
       }
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
-        setOpenMenuFileId(null);
-        setOpenMenuFolderId(null);
+        closeMenus();
       }
     }
     document.addEventListener("click", onDocClick);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", closeMenus, true);
+    window.addEventListener("resize", closeMenus);
     return () => {
       document.removeEventListener("click", onDocClick);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", closeMenus, true);
+      window.removeEventListener("resize", closeMenus);
     };
   }, [openMenuFileId, openMenuFolderId]);
 
@@ -186,26 +202,32 @@ export function DriveTab({
   function handleFileClick(f: FileRecord, e: React.MouseEvent) {
     const isMulti = selectionMode || e.metaKey || e.ctrlKey;
     if (isMulti) {
-      onToggleSelectFile(f.id, true);
+      onToggleSelectFile(f.id);
     } else {
       onSelectFile(f.id);
     }
   }
 
   function renderFileMenu(f: FileRecord) {
+    if (!menuPos || typeof document === "undefined") return null;
     const dlNode = preferredNodeForFile(f);
     const dlVersion =
       dlNode === "archived" && !f.on_archived && f.current_version > 0
         ? f.current_version
         : undefined;
-    return (
-      <div className="m3-menu align-right" role="menu" onClick={(e) => e.stopPropagation()}>
+    return createPortal(
+      <div
+        className="m3-menu floating-fixed"
+        style={menuPos}
+        role="menu"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           className="m3-menu-item"
           role="menuitem"
           onClick={() => {
-            setOpenMenuFileId(null);
+            closeMenus();
             onPreviewFile(f);
           }}
         >
@@ -217,7 +239,7 @@ export function DriveTab({
           className="m3-menu-item"
           role="menuitem"
           onClick={() => {
-            setOpenMenuFileId(null);
+            closeMenus();
             onOpenInspector(f);
           }}
         >
@@ -230,7 +252,7 @@ export function DriveTab({
           href={fileDownloadUrl(apiBase, f.id, dlNode, token, false, dlVersion)}
           target="_blank"
           rel="noreferrer"
-          onClick={() => setOpenMenuFileId(null)}
+          onClick={closeMenus}
         >
           <AppleIcon name="download" size={16} />
           <span>Download</span>
@@ -241,7 +263,7 @@ export function DriveTab({
             className="m3-menu-item"
             role="menuitem"
             onClick={() => {
-              setOpenMenuFileId(null);
+              closeMenus();
               onEditFile(f);
             }}
           >
@@ -254,7 +276,7 @@ export function DriveTab({
           className="m3-menu-item"
           role="menuitem"
           onClick={() => {
-            setOpenMenuFileId(null);
+            closeMenus();
             onOpenVersions(f);
           }}
         >
@@ -272,7 +294,7 @@ export function DriveTab({
                 className="m3-menu-item danger"
                 role="menuitem"
                 onClick={() => {
-                  setOpenMenuFileId(null);
+                  closeMenus();
                   onDeleteFile(f);
                 }}
               >
@@ -286,7 +308,7 @@ export function DriveTab({
                 className="m3-menu-item"
                 role="menuitem"
                 onClick={() => {
-                  setOpenMenuFileId(null);
+                  closeMenus();
                   onRestoreFile(f);
                 }}
               >
@@ -294,16 +316,20 @@ export function DriveTab({
                 <span>Restore</span>
               </button>
             )}
-      </div>
+      </div>,
+      document.body
     );
   }
 
-  function renderFolderCard(fld: Folder, size = 96) {
+  function renderFolderCard(fld: Folder, size = 96, idx?: number) {
     const folderMenuOpen = openMenuFolderId === fld.id;
     return (
       <div
         key={`fld-${fld.id}`}
-        className={`ios-folder-wrap ${folderMenuOpen ? "menu-open" : ""}`}
+        className={`ios-folder-wrap ${idx !== undefined ? "motion-stagger-item" : ""} ${
+          folderMenuOpen ? "menu-open" : ""
+        }`}
+        style={idx !== undefined ? staggerStyle(idx) : undefined}
       >
         <button
           type="button"
@@ -344,58 +370,72 @@ export function DriveTab({
             aria-expanded={folderMenuOpen}
             onClick={(e) => {
               e.stopPropagation();
-              setOpenMenuFileId(null);
-              setOpenMenuFolderId((prev) => (prev === fld.id ? null : fld.id));
+              if (openMenuFolderId === fld.id) {
+                closeMenus();
+              } else {
+                setOpenMenuFileId(null);
+                setMenuPos(computeFloatingMenuStyle(e.currentTarget, 210, 150));
+                setOpenMenuFolderId(fld.id);
+              }
             }}
           >
             <AppleIcon name="ellipsis" size={15} />
           </button>
 
-          {folderMenuOpen && (
-            <div className="m3-menu align-right" role="menu" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                className="m3-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenuFolderId(null);
-                  onSelectFolder(fld.path);
-                }}
+          {folderMenuOpen &&
+            menuPos &&
+            typeof document !== "undefined" &&
+            createPortal(
+              <div
+                className="m3-menu floating-fixed"
+                style={menuPos}
+                role="menu"
+                onClick={(e) => e.stopPropagation()}
               >
-                <AppleIcon name="folder" size={16} />
-                <span>Open</span>
-              </button>
-              {isAdmin && onOpenFolderPermissions && (
                 <button
                   type="button"
                   className="m3-menu-item"
                   role="menuitem"
                   onClick={() => {
-                    setOpenMenuFolderId(null);
-                    onOpenFolderPermissions(fld.id);
+                    closeMenus();
+                    onSelectFolder(fld.path);
                   }}
                 >
-                  <AppleIcon name="key" size={16} />
-                  <span>Permissions</span>
+                  <AppleIcon name="folder" size={16} />
+                  <span>Open</span>
                 </button>
-              )}
-              <button
-                type="button"
-                className="m3-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  setOpenMenuFolderId(null);
-                  if (navigator.clipboard) {
-                    void navigator.clipboard.writeText(fld.path);
-                  }
-                  onNotify(`Copied path "${fld.path}"`);
-                }}
-              >
-                <AppleIcon name="copy" size={16} />
-                <span>Copy path</span>
-              </button>
-            </div>
-          )}
+                {isAdmin && onOpenFolderPermissions && (
+                  <button
+                    type="button"
+                    className="m3-menu-item"
+                    role="menuitem"
+                    onClick={() => {
+                      closeMenus();
+                      onOpenFolderPermissions(fld.id);
+                    }}
+                  >
+                    <AppleIcon name="key" size={16} />
+                    <span>Permissions</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="m3-menu-item"
+                  role="menuitem"
+                  onClick={() => {
+                    closeMenus();
+                    if (navigator.clipboard) {
+                      void navigator.clipboard.writeText(fld.path);
+                    }
+                    onNotify(`Copied path "${fld.path}"`);
+                  }}
+                >
+                  <AppleIcon name="copy" size={16} />
+                  <span>Copy path</span>
+                </button>
+              </div>,
+              document.body
+            )}
         </div>
       </div>
     );
@@ -561,7 +601,9 @@ export function DriveTab({
         </div>
       )}
 
-      {totalItems === 0 ? (
+      {loading && totalItems === 0 ? (
+        <WorkspaceSkeleton viewMode={viewMode} />
+      ) : totalItems === 0 ? (
         <div className="empty-state-box">
           <AppleIcon name="folder" size={40} className="muted" />
           <strong>This folder is empty</strong>
@@ -587,9 +629,9 @@ export function DriveTab({
         </div>
       ) : viewMode === "grid" ? (
         <div className="ios-grid">
-          {visibleFolders.map((f) => renderFolderCard(f, 96))}
+          {visibleFolders.map((f, idx) => renderFolderCard(f, 96, idx))}
 
-          {files.map((f) => {
+          {files.map((f, idx) => {
             const visual = fileTypeVisual(f.name, f.content_type);
             const isSel = f.id === selectedFileId || selectedSet.has(f.id);
             const menuOpen = openMenuFileId === f.id;
@@ -600,7 +642,10 @@ export function DriveTab({
             return (
               <div
                 key={`file-${f.id}`}
-                className={`ios-file-item ${isSel ? "selected" : ""} ${menuOpen ? "menu-open" : ""}`}
+                className={`ios-file-item motion-stagger-item ${isSel ? "selected" : ""} ${
+                  menuOpen ? "menu-open" : ""
+                }`}
+                style={staggerStyle(visibleFolders.length + idx)}
                 onClick={(e) => handleFileClick(f, e)}
                 onDoubleClick={() => onPreviewFile(f)}
               >
@@ -653,8 +698,13 @@ export function DriveTab({
                       aria-expanded={menuOpen}
                       onClick={(e) => {
                         e.stopPropagation();
-                        setOpenMenuFolderId(null);
-                        setOpenMenuFileId((prev) => (prev === f.id ? null : f.id));
+                        if (openMenuFileId === f.id) {
+                          closeMenus();
+                        } else {
+                          setOpenMenuFolderId(null);
+                          setMenuPos(computeFloatingMenuStyle(e.currentTarget, 232, 290));
+                          setOpenMenuFileId(f.id);
+                        }
                       }}
                     >
                       <AppleIcon name="ellipsis" size={15} />
@@ -740,7 +790,7 @@ export function DriveTab({
                             type="checkbox"
                             aria-label={`Select ${f.name}`}
                             checked={selectedSet.has(f.id)}
-                            onChange={() => onToggleSelectFile(f.id, true)}
+                            onChange={() => onToggleSelectFile(f.id)}
                           />
                         </td>
                       )}
@@ -882,8 +932,13 @@ export function DriveTab({
                               aria-expanded={menuOpen}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setOpenMenuFolderId(null);
-                                setOpenMenuFileId((prev) => (prev === f.id ? null : f.id));
+                                if (openMenuFileId === f.id) {
+                                  closeMenus();
+                                } else {
+                                  setOpenMenuFolderId(null);
+                                  setMenuPos(computeFloatingMenuStyle(e.currentTarget, 232, 290));
+                                  setOpenMenuFileId(f.id);
+                                }
                               }}
                             >
                               <AppleIcon name="ellipsis" size={16} />

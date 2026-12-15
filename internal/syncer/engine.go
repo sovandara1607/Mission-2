@@ -319,14 +319,6 @@ func (e *Engine) DownloadVersion(ctx context.Context, versionPath string) ([]byt
 	return e.client.DownloadVersion(ctx, e.archived.InternalURL, versionPath)
 }
 
-func (e *Engine) FetchTree(ctx context.Context, role string) (storage.TreeResponse, error) {
-	ep, ok := e.EndpointByRole(role)
-	if !ok {
-		return storage.TreeResponse{}, fmt.Errorf("unknown role %q", role)
-	}
-	return e.client.Tree(ctx, ep.InternalURL)
-}
-
 // CompareAllServers returns live trees from #2, #3, #4 along with exact parity checks.
 func (e *Engine) CompareAllServers(ctx context.Context) (CompareResult, error) {
 	var mainTree, standbyTree, archTree storage.TreeResponse

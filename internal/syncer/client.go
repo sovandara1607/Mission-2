@@ -29,10 +29,6 @@ type Client struct {
 	internalToken string
 }
 
-func NewClient() *Client {
-	return NewClientWithToken("")
-}
-
 func NewClientWithToken(token string) *Client {
 	return &Client{
 		httpClient:    &http.Client{Timeout: 30 * time.Second},

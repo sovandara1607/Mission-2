@@ -190,7 +190,7 @@ export interface SyncReport {
   comparison?: CompareResult;
 }
 
-export type TabKey = "recents" | "shared" | "files" | "archive" | "storage" | "cluster" | "cron";
+export type TabKey = "recents" | "shared" | "files" | "archive" | "storage" | "cluster";
 export type NodeRole = "main" | "standby" | "archived";
 export type DriveSortKey = "name" | "updated_at" | "size" | "type";
 export type SortDir = "asc" | "desc";

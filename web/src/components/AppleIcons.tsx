@@ -41,10 +41,6 @@ export type AppleIconName =
   | "refresh"
   | "copy"
   | "key"
-  | "user-plus"
-  | "building"
-  | "play"
-  | "pause"
   | "chevron-up";
 
 interface AppleIconProps {
@@ -804,83 +800,6 @@ export function AppleIcon({
           <path d="M10.6 10H17.2" />
           <path d="M14.6 10V12.6" />
           <path d="M17.2 10V12.2" />
-        </svg>
-      );
-
-    case "user-plus":
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={classes}
-          aria-hidden="true"
-        >
-          <circle cx="8" cy="7" r="2.8" />
-          <path d="M3 16C3.4 13.2 5.4 11.7 8 11.7C10.6 11.7 12.6 13.2 13 16" />
-          <path d="M15.4 7.6V12" />
-          <path d="M13.2 9.8H17.6" />
-        </svg>
-      );
-
-    case "building":
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={classes}
-          aria-hidden="true"
-        >
-          <rect x="4" y="3.2" width="12" height="13.6" rx="1.6" />
-          <path d="M7.5 6.8H8.5M11.5 6.8H12.5M7.5 10H8.5M11.5 10H12.5M8.5 16.8V13.4H11.5V16.8" />
-        </svg>
-      );
-
-    case "play":
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={classes}
-          aria-hidden="true"
-        >
-          <path d="M6.4 4.8L15.4 10L6.4 15.2V4.8Z" />
-        </svg>
-      );
-
-    case "pause":
-      return (
-        <svg
-          width={size}
-          height={size}
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={classes}
-          aria-hidden="true"
-        >
-          <rect x="5.4" y="4.5" width="3.2" height="11" rx="0.9" />
-          <rect x="11.4" y="4.5" width="3.2" height="11" rx="0.9" />
         </svg>
       );
 

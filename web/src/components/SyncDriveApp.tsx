@@ -31,6 +31,7 @@ import {
   UploadTask,
   User,
 } from "@/lib/types";
+import { MOTION, usePresence } from "@/lib/motion";
 import { AppleIcon } from "./AppleIcons";
 import { ArchivesTab } from "./ArchivesTab";
 import { ClusterTab } from "./ClusterTab";
@@ -114,6 +115,17 @@ export function SyncDriveApp() {
 
   const [toastMsg, setToastMsg] = useState<{ text: string; error: boolean } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastToastRef = useRef<{ text: string; error: boolean } | null>(null);
+  if (toastMsg) {
+    lastToastRef.current = toastMsg;
+  }
+  const { mounted: toastMounted, state: toastState } = usePresence(
+    Boolean(toastMsg),
+    MOTION.duration.base
+  );
+
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [workspaceScrolled, setWorkspaceScrolled] = useState(false);
 
   // Modals & Preview
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -140,6 +152,10 @@ export function SyncDriveApp() {
 
   const [dragActive, setDragActive] = useState(false);
   const dragDepthRef = useRef(0);
+  const { mounted: dragMounted, state: dragState } = usePresence(
+    dragActive,
+    MOTION.duration.fast
+  );
 
   const notify = useCallback((text: string, error = false) => {
     setToastMsg({ text, error });
@@ -332,7 +348,7 @@ export function SyncDriveApp() {
     async (tab: TabKey = activeTab) => {
       if (tab === "archive") await refreshArchives();
       if (user?.role !== "admin") return;
-      if (tab === "cluster" || tab === "cron") await refreshCluster();
+      if (tab === "cluster") await refreshCluster();
       if (tab === "storage") await refreshStorage();
       if (tab === "shared") await refreshPermissions(permFolderId);
     },
@@ -342,7 +358,7 @@ export function SyncDriveApp() {
   const navigateTo = useCallback(
     (nextTab: TabKey, nextFolder?: string) => {
       const resolvedTab: TabKey =
-        user?.role !== "admin" && (nextTab === "cluster" || nextTab === "cron" || nextTab === "storage")
+        user?.role !== "admin" && (nextTab === "cluster" || nextTab === "storage")
           ? "files"
           : nextTab;
       const folderVal = nextFolder !== undefined ? nextFolder : selectedFolder;
@@ -419,6 +435,8 @@ export function SyncDriveApp() {
   // Initial load after sign-in
   useEffect(() => {
     if (!user || !token) return;
+    let active = true;
+    setWorkspaceLoading(true);
     void (async () => {
       try {
         if (user.role === "admin") {
@@ -439,8 +457,13 @@ export function SyncDriveApp() {
         }
       } catch (err) {
         notify(err instanceof Error ? err.message : "Failed to load workspace", true);
+      } finally {
+        if (active) setWorkspaceLoading(false);
       }
     })();
+    return () => {
+      active = false;
+    };
   }, [user, token, refreshHealth, refreshFoldersAndFiles, refreshDepartments, refreshUsers, notify]);
 
   // Refresh files when folder or archived filter changes
@@ -1107,18 +1130,30 @@ export function SyncDriveApp() {
           setOpenPopover={setOpenPopover}
           clusterItems={clusterItems}
           onLogout={logout}
+          scrolled={workspaceScrolled}
         />
 
         <div className="ios-body-row">
-          <main className="ios-workspace">
-            {dragActive && (
-              <div className="drive-drop-overlay">
+          <main
+            className="ios-workspace"
+            onScroll={(e) => {
+              const next = e.currentTarget.scrollTop > 6;
+              setWorkspaceScrolled((prev) => (prev === next ? prev : next));
+            }}
+          >
+            {dragMounted && (
+              <div className="drive-drop-overlay" data-state={dragState}>
                 <div className="drop-overlay-card">
                   <AppleIcon name="upload" size={40} />
                   <strong>Drop files to upload</strong>
                 </div>
               </div>
             )}
+
+            <div
+              key={activeTab === "files" ? `files:${selectedFolder}` : activeTab}
+              className="motion-page-enter"
+            >
 
             {activeTab === "recents" && (
               <RecentsTab
@@ -1184,6 +1219,7 @@ export function SyncDriveApp() {
 
             {activeTab === "files" && (
               <DriveTab
+                loading={workspaceLoading}
                 apiBase={apiBase}
                 token={token}
                 isAdmin={isAdmin}
@@ -1317,7 +1353,7 @@ export function SyncDriveApp() {
               />
             )}
 
-            {isAdmin && (activeTab === "cluster" || activeTab === "cron") && (
+            {isAdmin && activeTab === "cluster" && (
               <ClusterTab
                 isAdmin={isAdmin}
                 clusterItems={clusterItems}
@@ -1328,7 +1364,7 @@ export function SyncDriveApp() {
                 onSync={() => void handleSyncAll()}
                 onRefresh={() =>
                   refreshCluster().catch((err) =>
-                    notify(err instanceof Error ? err.message : "Failed to load Sync Center", true)
+                    notify(err instanceof Error ? err.message : "Failed to load Cluster", true)
                   )
                 }
                 schedules={schedules}
@@ -1372,9 +1408,9 @@ export function SyncDriveApp() {
                     },
                   })
                 }
-                initialView={activeTab === "cron" ? "schedules" : "overview"}
               />
             )}
+            </div>
           </main>
 
           {showInspectorTab && (
@@ -1409,13 +1445,14 @@ export function SyncDriveApp() {
         onSyncAll={() => void handleSyncAll()}
       />
 
-      {toastMsg && (
+      {toastMounted && (toastMsg ?? lastToastRef.current) && (
         <div
-          className={`drive-snackbar ${toastMsg.error ? "error" : ""}`}
+          className={`drive-snackbar ${(toastMsg ?? lastToastRef.current)?.error ? "error" : ""}`}
+          data-state={toastState}
           role="status"
           aria-live="polite"
         >
-          {toastMsg.text}
+          {(toastMsg ?? lastToastRef.current)?.text}
         </div>
       )}
 

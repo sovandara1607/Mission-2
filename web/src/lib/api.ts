@@ -522,3 +522,36 @@ export function dayBucketForDate(
   if (diffDays <= 7) return "Previous 7 Days";
   return "Earlier";
 }
+
+export function computeFloatingMenuStyle(
+  triggerEl: HTMLElement,
+  menuWidth = 232,
+  menuHeight = 260
+): { top: number; left: number; minWidth: number } {
+  const rect = triggerEl.getBoundingClientRect();
+  const pad = 12;
+  const sidebar = document.querySelector(".ios-sidebar") as HTMLElement | null;
+  let minLeft = pad;
+  if (sidebar) {
+    const sRect = sidebar.getBoundingClientRect();
+    if (sRect.width > 0 && sRect.right > pad && sRect.right < window.innerWidth - menuWidth - pad) {
+      minLeft = Math.max(pad, Math.round(sRect.right) + 8);
+    }
+  }
+  const maxLeft = Math.max(pad, window.innerWidth - menuWidth - pad);
+  let left = rect.right - menuWidth;
+  if (left < minLeft) {
+    left = rect.left;
+  }
+  left = Math.min(Math.max(left, minLeft), maxLeft);
+
+  let top = rect.bottom + 6;
+  if (top + menuHeight > window.innerHeight - pad) {
+    top = Math.max(pad, rect.top - menuHeight - 6);
+  }
+  return {
+    top: Math.round(top),
+    left: Math.round(left),
+    minWidth: menuWidth,
+  };
+}

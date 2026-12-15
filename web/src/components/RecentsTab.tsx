@@ -12,6 +12,7 @@ import {
 } from "@/lib/api";
 import { FileRecord } from "@/lib/types";
 import { AppleIcon } from "./AppleIcons";
+import { ScrollReveal } from "./Motion";
 
 interface RecentsTabProps {
   isAdmin: boolean;
@@ -109,8 +110,8 @@ export function RecentsTab({
   return (
     <section className="tab-panel">
       <div className="ios-recents-list">
-        {grouped.map((g) => (
-          <div key={g.bucket} className="ios-recents-group">
+        {grouped.map((g, idx) => (
+          <ScrollReveal key={g.bucket} delayMs={idx * 45} className="ios-recents-group">
             <h2 className="ios-recents-title">{g.bucket}</h2>
             <div className="drive-table-wrap">
               <table className="drive-table">
@@ -227,7 +228,7 @@ export function RecentsTab({
                 </tbody>
               </table>
             </div>
-          </div>
+          </ScrollReveal>
         ))}
       </div>
 

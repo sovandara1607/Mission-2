@@ -40,6 +40,7 @@ interface TopBarProps {
   setOpenPopover: (p: "cluster" | "account" | null) => void;
   clusterItems: ServerSummaryItem[];
   onLogout: () => void;
+  scrolled?: boolean;
 }
 
 const TAB_TITLES: Record<TabKey, string> = {
@@ -48,8 +49,7 @@ const TAB_TITLES: Record<TabKey, string> = {
   files: "My Drive",
   archive: "Archives & Trash",
   storage: "Storage",
-  cluster: "Sync Center",
-  cron: "Sync Center",
+  cluster: "Cluster",
 };
 
 export function TopBar({
@@ -87,6 +87,7 @@ export function TopBar({
   setOpenPopover,
   clusterItems,
   onLogout,
+  scrolled = false,
 }: TopBarProps) {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const segs = activeTab === "files" && selectedFolder ? selectedFolder.split("/") : [];
@@ -109,7 +110,7 @@ export function TopBar({
   }, [searchOpen]);
 
   return (
-    <header className="ios-toolbar">
+    <header className={`ios-toolbar ${scrolled ? "scrolled" : ""}`}>
       <div className="ios-toolbar-left">
         <button
           type="button"
